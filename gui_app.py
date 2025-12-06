@@ -5,9 +5,9 @@ import os
 from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
                              QHBoxLayout, QLabel, QPushButton, QLineEdit, 
                              QComboBox, QCheckBox, QProgressBar, QFileDialog,
-                             QGroupBox, QSpinBox, QDoubleSpinBox, QGridLayout)
-from PyQt5.QtCore import QThread, pyqtSignal, Qt
-from PyQt5.QtGui import QFont
+                             QGroupBox, QSpinBox, QDoubleSpinBox, QGridLayout, QScrollArea)
+from PyQt5.QtCore import QThread, pyqtSignal, Qt, QTimer
+from PyQt5.QtGui import QFont, QPixmap, QImage
 from datetime import datetime
 
 # Pre-check all dependencies before GUI loads
@@ -40,6 +40,7 @@ class RenderThread(QThread):
         self.settings = settings
         self.paused = False
         self.stopped = False
+        self.preview_frame = None
         
     def run(self):
         try:
@@ -71,11 +72,17 @@ class RenderThread(QThread):
             
             W, H = int(clip.size[0]), int(clip.size[1])
             fps = clip.fps
-            duration = clip.duration if not config.DEMO_MODU else min(30, clip.duration)
+            
+            # Calculate start and end times
+            start_time = self.settings.get('start_time', 0)
+            if self.settings['demo_mode']:
+                duration = min(self.settings.get('demo_duration', 30), clip.duration - start_time)
+            else:
+                end_time = self.settings.get('end_time', clip.duration)
+                duration = min(end_time, clip.duration) - start_time
             
             # Output file
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            output_file = f"vlog_{timestamp}.mp4"
+            output_file = self.settings.get('output_file', f"vlog_{datetime.now().strftime('%Y%m%d_%H%M%S')}.mp4")
             
             # Create VideoWriter
             fourcc = cv2.VideoWriter_fourcc(*'mp4v')
@@ -91,7 +98,7 @@ class RenderThread(QThread):
                 while self.paused and not self.stopped:
                     self.msleep(100)
                 
-                t_sec = frame_idx / fps
+                t_sec = start_time + (frame_idx / fps)
                 frame_rgb = clip.get_frame(t_sec)
                 img_bgr = cv2.cvtColor(frame_rgb, cv2.COLOR_RGB2BGR)
                 
@@ -139,11 +146,35 @@ class VeloMetricsGUI(QMainWindow):
         
     def initUI(self):
         self.setWindowTitle('VeloMetrics - Video Renderer')
-        self.setGeometry(100, 100, 800, 700)
+        self.setGeometry(100, 100, 1200, 800)
         
         central_widget = QWidget()
         self.setCentralWidget(central_widget)
-        layout = QVBoxLayout(central_widget)
+        main_layout = QHBoxLayout(central_widget)
+        
+        # Left panel - Settings
+        left_panel = QWidget()
+        layout = QVBoxLayout(left_panel)
+        
+        # Right panel - Preview
+        right_panel = QWidget()
+        right_layout = QVBoxLayout(right_panel)
+        preview_group = QGroupBox("🖼️ Önizleme / Preview")
+        preview_layout = QVBoxLayout()
+        self.preview_label = QLabel("Tema ve widget seçimi yapın")
+        self.preview_label.setAlignment(Qt.AlignCenter)
+        self.preview_label.setMinimumSize(600, 400)
+        self.preview_label.setStyleSheet("border: 2px solid #ccc; background: #000;")
+        
+        # Initial preview
+        QTimer.singleShot(500, self.update_preview)
+        preview_layout.addWidget(self.preview_label)
+        preview_group.setLayout(preview_layout)
+        right_layout.addWidget(preview_group)
+        right_layout.addStretch()
+        
+        main_layout.addWidget(left_panel, 2)
+        main_layout.addWidget(right_panel, 1)
         
         # Files Group
         files_group = QGroupBox("📁 Dosyalar / Files")
@@ -162,6 +193,14 @@ class VeloMetricsGUI(QMainWindow):
         gpx_btn = QPushButton("Seç")
         gpx_btn.clicked.connect(self.select_gpx)
         files_layout.addWidget(gpx_btn, 1, 2)
+        
+        files_layout.addWidget(QLabel("Çıktı / Output:"), 2, 0)
+        self.output_input = QLineEdit()
+        self.output_input.setPlaceholderText("vlog_YYYYMMDD_HHMMSS.mp4")
+        files_layout.addWidget(self.output_input, 2, 1)
+        output_btn = QPushButton("Seç")
+        output_btn.clicked.connect(self.select_output)
+        files_layout.addWidget(output_btn, 2, 2)
         
         files_group.setLayout(files_layout)
         layout.addWidget(files_group)
@@ -188,11 +227,19 @@ class VeloMetricsGUI(QMainWindow):
         self.bike_spin.setValue(10)
         user_layout.addWidget(self.bike_spin, 2, 1)
         
-        user_layout.addWidget(QLabel("Zaman Offset / Time Offset (s):"), 3, 0)
-        self.offset_spin = QSpinBox()
-        self.offset_spin.setRange(-3600, 3600)
-        self.offset_spin.setValue(0)
-        user_layout.addWidget(self.offset_spin, 3, 1)
+        user_layout.addWidget(QLabel("Zaman Offset (dk:sn):"), 3, 0)
+        offset_layout = QHBoxLayout()
+        self.offset_min_spin = QSpinBox()
+        self.offset_min_spin.setRange(-60, 60)
+        self.offset_min_spin.setValue(0)
+        self.offset_min_spin.setSuffix(" dk")
+        offset_layout.addWidget(self.offset_min_spin)
+        self.offset_sec_spin = QSpinBox()
+        self.offset_sec_spin.setRange(-59, 59)
+        self.offset_sec_spin.setValue(0)
+        self.offset_sec_spin.setSuffix(" sn")
+        offset_layout.addWidget(self.offset_sec_spin)
+        user_layout.addLayout(offset_layout, 3, 1)
         
         user_group.setLayout(user_layout)
         layout.addWidget(user_group)
@@ -204,11 +251,8 @@ class VeloMetricsGUI(QMainWindow):
         theme_layout.addWidget(QLabel("Tema:"))
         self.theme_combo = QComboBox()
         self.theme_combo.addItems(['classic', 'minimal', 'neon', 'retro', 'sport', 'performance'])
+        self.theme_combo.currentTextChanged.connect(self.update_preview)
         theme_layout.addWidget(self.theme_combo)
-        
-        self.demo_check = QCheckBox("Demo Modu (30s)")
-        self.demo_check.setChecked(True)
-        theme_layout.addWidget(self.demo_check)
         
         theme_group.setLayout(theme_layout)
         layout.addWidget(theme_group)
@@ -234,11 +278,60 @@ class VeloMetricsGUI(QMainWindow):
         for i, (key, label) in enumerate(widgets):
             check = QCheckBox(label)
             check.setChecked(True)
+            check.stateChanged.connect(self.update_preview)
             self.widget_checks[key] = check
             widgets_layout.addWidget(check, i // 2, i % 2)
         
         widgets_group.setLayout(widgets_layout)
         layout.addWidget(widgets_group)
+        
+        # Render Settings Group
+        render_group = QGroupBox("⚙️ Render Ayarları / Render Settings")
+        render_layout = QGridLayout()
+        
+        self.demo_check = QCheckBox("Demo Modu / Demo Mode")
+        self.demo_check.setChecked(True)
+        self.demo_check.stateChanged.connect(self.toggle_demo_mode)
+        render_layout.addWidget(self.demo_check, 0, 0, 1, 2)
+        
+        render_layout.addWidget(QLabel("Demo Süre (sn):"), 1, 0)
+        self.demo_duration_spin = QSpinBox()
+        self.demo_duration_spin.setRange(5, 300)
+        self.demo_duration_spin.setValue(30)
+        render_layout.addWidget(self.demo_duration_spin, 1, 1)
+        
+        render_layout.addWidget(QLabel("Başlangıç (dk:sn):"), 2, 0)
+        start_layout = QHBoxLayout()
+        self.start_min_spin = QSpinBox()
+        self.start_min_spin.setRange(0, 999)
+        self.start_min_spin.setValue(0)
+        self.start_min_spin.setSuffix(" dk")
+        start_layout.addWidget(self.start_min_spin)
+        self.start_sec_spin = QSpinBox()
+        self.start_sec_spin.setRange(0, 59)
+        self.start_sec_spin.setValue(0)
+        self.start_sec_spin.setSuffix(" sn")
+        start_layout.addWidget(self.start_sec_spin)
+        render_layout.addLayout(start_layout, 2, 1)
+        
+        render_layout.addWidget(QLabel("Bitiş (dk:sn):"), 3, 0)
+        end_layout = QHBoxLayout()
+        self.end_min_spin = QSpinBox()
+        self.end_min_spin.setRange(0, 999)
+        self.end_min_spin.setValue(0)
+        self.end_min_spin.setSuffix(" dk")
+        self.end_min_spin.setEnabled(False)
+        end_layout.addWidget(self.end_min_spin)
+        self.end_sec_spin = QSpinBox()
+        self.end_sec_spin.setRange(0, 59)
+        self.end_sec_spin.setValue(0)
+        self.end_sec_spin.setSuffix(" sn")
+        self.end_sec_spin.setEnabled(False)
+        end_layout.addWidget(self.end_sec_spin)
+        render_layout.addLayout(end_layout, 3, 1)
+        
+        render_group.setLayout(render_layout)
+        layout.addWidget(render_group)
         
         # Control Buttons
         control_layout = QHBoxLayout()
@@ -285,20 +378,200 @@ class VeloMetricsGUI(QMainWindow):
         if file:
             self.gpx_input.setText(file)
     
+    def select_output(self):
+        file, _ = QFileDialog.getSaveFileName(self, "Çıktı Dosyası", "", "Video Files (*.mp4)")
+        if file:
+            if not file.endswith('.mp4'):
+                file += '.mp4'
+            self.output_input.setText(file)
+    
+    def toggle_demo_mode(self):
+        is_demo = self.demo_check.isChecked()
+        self.demo_duration_spin.setEnabled(is_demo)
+        self.end_min_spin.setEnabled(not is_demo)
+        self.end_sec_spin.setEnabled(not is_demo)
+    
+    def update_preview(self):
+        try:
+            import cv2
+            import numpy as np
+            import os
+            from themes import get_theme
+            from utils import draw_concave_rect_fast, draw_speed_icon, draw_heart_icon, draw_mountain_icon, draw_cadence_icon, draw_power_icon, draw_gradient_icon, draw_route_icon, draw_elevation_icon, draw_cyclist_arrow
+            import config
+            
+            bg_paths = ['onizleme.png', 'usr/share/onizleme.png', '../onizleme.png']
+            bg = None
+            for bg_path in bg_paths:
+                if os.path.exists(bg_path):
+                    bg = cv2.imread(bg_path)
+                    if bg is not None:
+                        break
+            
+            if bg is None:
+                bg = np.zeros((400, 600, 3), dtype=np.uint8)
+            else:
+                bg = cv2.resize(bg, (600, 400))
+            
+            theme_name = self.theme_combo.currentText()
+            theme = get_theme(theme_name)
+            config.COLORS = theme['colors']
+            config.OPACITY = theme['opacity']
+            config.PANEL_BG_ENABLED = theme['panel_bg_enabled']
+            
+            color = config.COLORS.get('text', (255, 255, 255))
+            primary = config.COLORS.get('primary', (100, 200, 255))
+            
+            w_width = 140
+            w_height = 50
+            padding = 15
+            gap = 10
+            
+            # LEFT COLUMN (altitude, distance, gradient)
+            x_left = padding
+            y_top = padding + 40
+            y_pos = y_top
+            
+            if self.widget_checks.get('altitude', None) and self.widget_checks['altitude'].isChecked():
+                if config.PANEL_BG_ENABLED:
+                    draw_concave_rect_fast(bg, x_left, y_pos, w_width, w_height, 8, config.OPACITY.get('panel', 0.7))
+                draw_mountain_icon(bg, x_left + 20, y_pos + 25, 12, color)
+                cv2.putText(bg, "850", (x_left + 45, y_pos + 30), cv2.FONT_HERSHEY_DUPLEX, 0.8, color, 2)
+                cv2.putText(bg, "m", (x_left + 95, y_pos + 30), cv2.FONT_HERSHEY_SIMPLEX, 0.4, color, 1)
+                y_pos += w_height + gap
+            
+            if self.widget_checks.get('distance', None) and self.widget_checks['distance'].isChecked():
+                if config.PANEL_BG_ENABLED:
+                    draw_concave_rect_fast(bg, x_left, y_pos, w_width, w_height, 8, config.OPACITY.get('panel', 0.7))
+                draw_route_icon(bg, x_left + 20, y_pos + 25, 12, color)
+                cv2.putText(bg, "12.5", (x_left + 45, y_pos + 30), cv2.FONT_HERSHEY_DUPLEX, 0.8, color, 2)
+                cv2.putText(bg, "km", (x_left + 95, y_pos + 30), cv2.FONT_HERSHEY_SIMPLEX, 0.4, color, 1)
+                y_pos += w_height + gap
+            
+            if self.widget_checks.get('gradient', None) and self.widget_checks['gradient'].isChecked():
+                if config.PANEL_BG_ENABLED:
+                    draw_concave_rect_fast(bg, x_left, y_pos, w_width, w_height, 8, config.OPACITY.get('panel', 0.7))
+                draw_gradient_icon(bg, x_left + 20, y_pos + 25, 12, color, 5.5)
+                cv2.putText(bg, "5.5", (x_left + 45, y_pos + 30), cv2.FONT_HERSHEY_DUPLEX, 0.8, color, 2)
+                cv2.putText(bg, "%", (x_left + 95, y_pos + 30), cv2.FONT_HERSHEY_SIMPLEX, 0.4, color, 1)
+            
+            # RIGHT COLUMN (speed, heart_rate, power, cadence)
+            x_right = 600 - padding - w_width
+            y_pos = y_top
+            
+            if self.widget_checks.get('speed', None) and self.widget_checks['speed'].isChecked():
+                if config.PANEL_BG_ENABLED:
+                    draw_concave_rect_fast(bg, x_right, y_pos, w_width, w_height, 8, config.OPACITY.get('panel', 0.7))
+                draw_speed_icon(bg, x_right + 20, y_pos + 25, 12, color, 35.5)
+                cv2.putText(bg, "35.5", (x_right + 45, y_pos + 30), cv2.FONT_HERSHEY_DUPLEX, 0.8, color, 2)
+                cv2.putText(bg, "km/h", (x_right + 90, y_pos + 30), cv2.FONT_HERSHEY_SIMPLEX, 0.4, color, 1)
+                y_pos += w_height + gap
+            
+            if self.widget_checks.get('heart_rate', None) and self.widget_checks['heart_rate'].isChecked():
+                if config.PANEL_BG_ENABLED:
+                    draw_concave_rect_fast(bg, x_right, y_pos, w_width, w_height, 8, config.OPACITY.get('panel', 0.7))
+                zone_color = config.COLORS.get('zone3', (255, 150, 0))
+                draw_heart_icon(bg, x_right + 20, y_pos + 25, 12, zone_color, True)
+                cv2.putText(bg, "145", (x_right + 45, y_pos + 30), cv2.FONT_HERSHEY_DUPLEX, 0.8, color, 2)
+                cv2.putText(bg, "bpm", (x_right + 85, y_pos + 30), cv2.FONT_HERSHEY_SIMPLEX, 0.4, color, 1)
+                cv2.putText(bg, "Z3", (x_right + 115, y_pos + 20), cv2.FONT_HERSHEY_SIMPLEX, 0.35, zone_color, 1)
+                y_pos += w_height + gap
+            
+            if self.widget_checks.get('power', None) and self.widget_checks['power'].isChecked():
+                if config.PANEL_BG_ENABLED:
+                    draw_concave_rect_fast(bg, x_right, y_pos, w_width, w_height, 8, config.OPACITY.get('panel', 0.7))
+                power_color = config.COLORS.get('accent', (0, 255, 255))
+                draw_power_icon(bg, x_right + 20, y_pos + 25, 12, power_color, 250)
+                cv2.putText(bg, "250", (x_right + 45, y_pos + 30), cv2.FONT_HERSHEY_DUPLEX, 0.8, color, 2)
+                cv2.putText(bg, "W", (x_right + 95, y_pos + 30), cv2.FONT_HERSHEY_SIMPLEX, 0.4, color, 1)
+                y_pos += w_height + gap
+            
+            if self.widget_checks.get('cadence', None) and self.widget_checks['cadence'].isChecked():
+                if config.PANEL_BG_ENABLED:
+                    draw_concave_rect_fast(bg, x_right, y_pos, w_width, w_height, 8, config.OPACITY.get('panel', 0.7))
+                draw_cadence_icon(bg, x_right + 20, y_pos + 25, 12, color)
+                cv2.putText(bg, "90", (x_right + 45, y_pos + 30), cv2.FONT_HERSHEY_DUPLEX, 0.8, color, 2)
+                cv2.putText(bg, "rpm", (x_right + 85, y_pos + 30), cv2.FONT_HERSHEY_SIMPLEX, 0.4, color, 1)
+            
+            # BOTTOM WIDGETS
+            bottom_y = 400 - padding - 80
+            
+            if self.widget_checks.get('elevation_profile', None) and self.widget_checks['elevation_profile'].isChecked():
+                box_w = 180
+                box_h = 70
+                box_x = padding
+                if config.PANEL_BG_ENABLED:
+                    draw_concave_rect_fast(bg, box_x, bottom_y, box_w, box_h, 8, config.OPACITY.get('panel', 0.7))
+                cv2.putText(bg, "Elevation", (box_x + 10, bottom_y + 15), cv2.FONT_HERSHEY_SIMPLEX, 0.35, color, 1)
+                pts = np.array([[box_x+10, bottom_y+50], [box_x+40, bottom_y+35], [box_x+70, bottom_y+45], 
+                               [box_x+100, bottom_y+30], [box_x+130, bottom_y+40], [box_x+170, bottom_y+35]], np.int32)
+                cv2.polylines(bg, [pts], False, primary, 2)
+            
+            if self.widget_checks.get('route_map', None) and self.widget_checks['route_map'].isChecked():
+                box_w = 180
+                box_h = 70
+                box_x = 600 - padding - box_w
+                if config.PANEL_BG_ENABLED:
+                    draw_concave_rect_fast(bg, box_x, bottom_y, box_w, box_h, 8, config.OPACITY.get('panel', 0.7))
+                cv2.putText(bg, "Map", (box_x + 10, bottom_y + 15), cv2.FONT_HERSHEY_SIMPLEX, 0.35, color, 1)
+                route_pts = np.array([[box_x+30, bottom_y+55], [box_x+50, bottom_y+45], [box_x+70, bottom_y+40], [box_x+90, bottom_y+35], [box_x+110, bottom_y+30], [box_x+130, bottom_y+28], [box_x+150, bottom_y+25]], np.int32)
+                cv2.polylines(bg, [route_pts], False, (100, 100, 100), 3)
+                past_pts = np.array([[box_x+30, bottom_y+55], [box_x+50, bottom_y+45], [box_x+70, bottom_y+40], [box_x+90, bottom_y+35]], np.int32)
+                cv2.polylines(bg, [past_pts], False, (0, 255, 0), 3)
+                draw_cyclist_arrow(bg, box_x+90, bottom_y+35, 45, 15, (0, 255, 255))
+            
+            if self.widget_checks.get('progress_bar', None) and self.widget_checks['progress_bar'].isChecked():
+                bar_w = 200
+                bar_h = 6
+                bar_x = (600 - bar_w) // 2
+                bar_y = 400 - padding - 10
+                cv2.rectangle(bg, (bar_x, bar_y), (bar_x + bar_w, bar_y + bar_h), (80, 80, 80), -1)
+                cv2.rectangle(bg, (bar_x, bar_y), (bar_x + int(bar_w * 0.45), bar_y + bar_h), primary, -1)
+            
+            cv2.putText(bg, f"Theme: {theme_name}", (padding, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 1)
+            
+            rgb = cv2.cvtColor(bg, cv2.COLOR_BGR2RGB)
+            h, w, ch = rgb.shape
+            bytes_per_line = ch * w
+            qt_image = QImage(rgb.data, w, h, bytes_per_line, QImage.Format_RGB888)
+            pixmap = QPixmap.fromImage(qt_image)
+            
+            self.preview_label.setPixmap(pixmap)
+            self.preview_label.setScaledContents(True)
+        except Exception as e:
+            self.preview_label.setText(f"Önizleme hatası: {str(e)}")
+            self.preview_label.setStyleSheet("color: red; padding: 20px;")
+    
     def start_render(self):
         if not self.video_input.text() or not self.gpx_input.text():
             self.status_label.setText("❌ Video ve GPX dosyası seçin!")
             return
         
+        # Calculate time offset in seconds
+        time_offset = (self.offset_min_spin.value() * 60) + self.offset_sec_spin.value()
+        
+        # Calculate start and end times
+        start_time = (self.start_min_spin.value() * 60) + self.start_sec_spin.value()
+        end_time = (self.end_min_spin.value() * 60) + self.end_sec_spin.value()
+        
+        # Output file
+        output_file = self.output_input.text()
+        if not output_file:
+            output_file = f"vlog_{datetime.now().strftime('%Y%m%d_%H%M%S')}.mp4"
+        
         settings = {
             'video_file': self.video_input.text(),
             'gpx_file': self.gpx_input.text(),
             'theme': self.theme_combo.currentText(),
-            'time_offset': self.offset_spin.value(),
+            'time_offset': time_offset,
             'user_age': self.age_spin.value(),
             'rider_weight': self.weight_spin.value(),
             'bike_weight': self.bike_spin.value(),
             'demo_mode': self.demo_check.isChecked(),
+            'demo_duration': self.demo_duration_spin.value(),
+            'start_time': start_time,
+            'end_time': end_time if end_time > 0 else 999999,
+            'output_file': output_file,
             'widgets': {k: v.isChecked() for k, v in self.widget_checks.items()}
         }
         

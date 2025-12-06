@@ -439,7 +439,7 @@ class DataHandler:
     
     def _smooth_power(self, raw_power):
         """
-        Güç değerini smooth et (moving average).
+        Güç değerini smooth et (exponential moving average).
         
         Args:
             raw_power (float): Ham güç değeri
@@ -461,8 +461,15 @@ class DataHandler:
         if len(self.power_history) > window_size:
             self.power_history = self.power_history[-window_size:]
         
-        # Moving average hesapla
-        return sum(self.power_history) / len(self.power_history)
+        # Exponential moving average (son değerlere daha fazla ağırlık)
+        if len(self.power_history) == 1:
+            return self.power_history[0]
+        
+        weights = [0.5 ** (len(self.power_history) - i - 1) for i in range(len(self.power_history))]
+        weighted_sum = sum(p * w for p, w in zip(self.power_history, weights))
+        weight_sum = sum(weights)
+        
+        return weighted_sum / weight_sum
 
 
 if __name__ == "__main__":

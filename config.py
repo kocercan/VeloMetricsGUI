@@ -131,7 +131,7 @@ POWER_CONFIG = {
     'drivetrain_efficiency': 0.97,  # Aktarım verimi / Drivetrain efficiency
     'air_density': 1.225,       # Hava yoğunluğu / Air density
     'wind_speed': 0,            # Rüzgar hızı / Wind speed (m/s)
-    'smoothing_window': 5,      # Smoothing penceresi / Smoothing window
+    'smoothing_window': 15,     # Smoothing penceresi (artırıldı) / Smoothing window (increased)
     'min_power': 0,             # Min güç / Min power (W)
     'max_power': 1500,          # Max güç / Max power (W)
 }

@@ -1,0 +1,47 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Virtual Environment
+venv/
+env/
+ENV/
+
+# Build artifacts
+build/
+dist/
+*.spec
+*.egg-info/
+
+# AppImage files
+*.AppImage
+appimagetool-*.AppImage
+VeloMetrics.AppDir/
+AppRun
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Video and GPX files (user data)
+*.mp4
+*.mov
+*.avi
+*.gpx
+*.fit
+
+# Output files
+*_output.mp4
+*_rendered.mp4
+
+# Logs
+*.log

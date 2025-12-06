@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=VeloMetrics
+Comment=Professional Sports Video Analytics
+Exec=VeloMetrics
+Icon=velometrics
+Categories=Video;AudioVideo;Graphics;
+Terminal=false

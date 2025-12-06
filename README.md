@@ -29,19 +29,40 @@ Transform your cycling videos into professional vlogs with GPS data overlay, hea
 ### Prerequisites
 - Your video file (MP4, MOV, AVI, etc.)
 - GPX file from your GPS device
-- Podman or Docker installed
+- **NO Python installation needed!** ✨
 
-### Install Podman
+### Download & Run (Recommended) 🎨
 
-**Download and install Podman:**
-- Windows/Mac/Linux: https://podman.io/getting-started/installation
+**1. Download from [Releases](https://github.com/kocercan/VeloMetrics/releases/latest):**
+- **Windows:** `VeloMetrics.exe` (~200MB)
+- **Linux:** `VeloMetrics-x86_64.AppImage` (~186MB)
 
-**Verify installation:**
-```bash
-podman --version
+**2. Run:**
+
+**Windows:**
+```cmd
+VeloMetrics.exe
 ```
 
-### Step 1: Prepare Files
+**Linux:**
+```bash
+chmod +x VeloMetrics-x86_64.AppImage
+./VeloMetrics-x86_64.AppImage
+```
+
+**3. Use GUI:**
+1. Select your video and GPX files
+2. Configure settings (theme, widgets, user info)
+3. Click "Start" and watch the progress!
+4. Output video saved in same folder
+
+### Advanced: Command Line (For Developers)
+
+**Prerequisites:**
+- Python 3.8+
+- Podman or Docker (optional)
+
+**Step 1: Prepare Files**
 
 ```bash
 # Copy your files to project folder
@@ -50,7 +71,7 @@ cp your_route.gpx VeloMetrics/
 cd VeloMetrics
 ```
 
-### Step 2: Edit config.py
+**Step 2: Edit config.py**
 
 ```python
 GPX_DOSYASI = "your_route.gpx"
@@ -59,7 +80,13 @@ ZAMAN_OFFSET_SANIYE = 0  # GPS time offset in seconds
 DEMO_MODU = True         # Test with first 30 seconds
 ```
 
-### Step 3: Build and Run
+**Step 3: Run**
+
+**Direct Python:**
+```bash
+pip install -r requirements.txt
+python video_renderer.py
+```
 
 **Using Podman:**
 ```bash
@@ -133,27 +160,32 @@ ZAMAN_OFFSET_SANIYE = -120  # GPS starts 120 seconds after video (use negative)
 
 ## 🔧 Troubleshooting
 
+### Executable won't start
+**Linux:**
+```bash
+chmod +x VeloMetrics-x86_64.AppImage
+```
+
+**Windows:** Right-click > "Run as administrator"
+
 ### "GPX file not found"
-- Check filename matches exactly
-- Ensure file is in project folder
+- Use "Seç" button to browse files
+- Don't type paths manually
 
 ### "Video file not found"
-- Verify video file location
-- Check filename spelling
+- Use "Seç" button to browse files
+- Supported: MP4, MOV, AVI
 
 ### Rendering too slow
-```python
-DEMO_MODU = True  # Test with 30 seconds first
-```
+- Enable "Demo Modu (30s)" checkbox
+- Test with short clip first
+- Disable unused widgets
 
 ### GPS data not syncing
-```python
-# If GPS starts before video (positive value):
-ZAMAN_OFFSET_SANIYE = 420   # GPS starts 7 minutes before video
-
-# If GPS starts after video (negative value):
-ZAMAN_OFFSET_SANIYE = -180  # GPS starts 3 minutes after video
-```
+- Adjust "Zaman Offset" in GUI
+- Positive: GPS starts BEFORE video
+- Negative: GPS starts AFTER video
+- Example: 420 = GPS starts 7 min before video
 
 ---
 
@@ -161,13 +193,16 @@ ZAMAN_OFFSET_SANIYE = -180  # GPS starts 3 minutes after video
 
 ```
 VeloMetrics/
-├── config.py              # All settings (START HERE)
+├── gui_app.py             # GUI Application (RUN THIS)
+├── config.py              # All settings
 ├── data_handler.py        # GPX parser
 ├── utils.py               # Helper functions
 ├── widgets.py             # Widget rendering
-├── video_renderer.py      # Main render (RUN THIS)
+├── video_renderer.py      # CLI render
 ├── themes.py              # Theme definitions
 ├── advanced_config.py     # Advanced settings
+├── build.sh / build.bat   # Build scripts
+├── BUILD.md               # Build documentation
 ├── Dockerfile             # Container config
 └── requirements.txt       # Dependencies
 ```
@@ -177,19 +212,39 @@ VeloMetrics/
 ## 💡 Tips
 
 1. **Always test with demo mode first**
-   ```python
-   DEMO_MODU = True
-   ```
+   - Enable "Demo Mode (30s)" checkbox
+   - Renders only first 30 seconds
+   - Quick preview before full render
 
 2. **Adjust HR zones to your fitness level**
-   ```python
-   USER_AGE = 35  # Auto-calculated zones
-   ```
+   - Set your age in user settings
+   - Zones calculated automatically (220 - age)
 
 3. **Disable unused widgets for faster rendering**
-   ```python
-   WIDGETS_ENABLED['elevation_profile'] = False
-   ```
+   - Uncheck widgets you don't need
+   - Map and elevation chart are slowest
+
+4. **Time offset tips**
+   - Start video, note timestamp
+   - Check GPX start time
+   - Calculate difference in seconds
+   - Enter in "Zaman Offset" field
+
+## 🔨 Building from Source
+
+**For developers only.** Regular users should download from [Releases](https://github.com/kocercan/VeloMetrics/releases).
+
+**Linux:**
+```bash
+./build.sh
+```
+
+**Windows:**
+```cmd
+build.bat
+```
+
+See [BUILD.md](BUILD.md) and [BUILD_WINDOWS.md](BUILD_WINDOWS.md) for details.
 
 ---
 
@@ -199,9 +254,28 @@ MIT License - Free for personal and commercial use.
 
 ---
 
+## 📦 Installation
+
+### Download Pre-built Executables (Recommended)
+
+**Latest Release:** [Download from GitHub Releases](https://github.com/kocercan/VeloMetrics/releases/latest)
+
+- **Windows:** `VeloMetrics.exe` (~200MB)
+- **Linux:** `VeloMetrics-x86_64.AppImage` (~186MB)
+
+No Python installation required! Just download and run.
+
+### Build from Source
+
+See [BUILD.md](BUILD.md) for developers.
+
+---
+
 ## 🔗 Links
 
 - **GitHub:** https://github.com/kocercan/VeloMetrics
+- **Releases:** https://github.com/kocercan/VeloMetrics/releases
+- **Issues:** https://github.com/kocercan/VeloMetrics/issues
 - **Strava:** https://www.strava.com/athletes/30187784
 
 ## 💬 Feedback

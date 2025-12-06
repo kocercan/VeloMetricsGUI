@@ -1,0 +1,11 @@
+opencv-python-headless
+moviepy
+imageio
+imageio-ffmpeg
+numpy
+gpxpy
+geopy
+tqdm
+PyQt5
+PyQt5-sip
+pyinstaller

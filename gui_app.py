@@ -9,6 +9,7 @@ from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout,
 from PyQt5.QtCore import QThread, pyqtSignal, Qt, QTimer
 from PyQt5.QtGui import QFont, QPixmap, QImage
 from datetime import datetime
+from translations import get_text
 
 # Pre-check all dependencies before GUI loads
 MODULES_AVAILABLE = True
@@ -142,10 +143,25 @@ class VeloMetricsGUI(QMainWindow):
     def __init__(self):
         super().__init__()
         self.render_thread = None
+        self.current_lang = "EN"
+        self.video_label = None
+        self.gpx_label = None
+        self.output_label = None
+        self.age_label = None
+        self.weight_label = None
+        self.bike_label = None
+        self.offset_label = None
+        self.theme_label = None
+        self.demo_duration_label = None
+        self.start_time_label = None
+        self.end_time_label = None
+        self.video_btn = None
+        self.gpx_btn = None
+        self.output_btn = None
         self.initUI()
         
     def initUI(self):
-        self.setWindowTitle('VeloMetrics - Video Renderer')
+        self.setWindowTitle(self.tr("window_title"))
         self.setGeometry(100, 100, 1200, 800)
         
         central_widget = QWidget()
@@ -157,9 +173,33 @@ class VeloMetricsGUI(QMainWindow):
         layout = QVBoxLayout(left_panel)
         
         # Right panel - Preview
+        
+        # Language Group (at top)
+        lang_group = QGroupBox("🌐 " + self.tr("language"))
+        lang_layout = QHBoxLayout()
+        lang_layout.addWidget(QLabel(self.tr("language")))
+        self.lang_combo = QComboBox()
+        self.lang_combo.addItems(['EN', 'TR'])
+        self.lang_combo.setCurrentText(self.current_lang)
+        self.lang_combo.currentTextChanged.connect(self.change_language)
+        lang_layout.addWidget(self.lang_combo)
+        lang_group.setLayout(lang_layout)
+        layout.addWidget(lang_group)
+        
+        # Units Group
+        units_group = QGroupBox("📏 " + self.tr("units"))
+        units_layout = QHBoxLayout()
+        units_layout.addWidget(QLabel(self.tr("units")))
+        self.units_combo = QComboBox()
+        self.units_combo.addItems(['Metric', 'Imperial'])
+        self.units_combo.setCurrentText('Metric')
+        self.units_combo.currentTextChanged.connect(self.change_units)
+        units_layout.addWidget(self.units_combo)
+        units_group.setLayout(units_layout)
+        layout.addWidget(units_group)
         right_panel = QWidget()
         right_layout = QVBoxLayout(right_panel)
-        preview_group = QGroupBox("🖼️ Önizleme / Preview")
+        preview_group = QGroupBox("🖼️ " + self.tr("preview"))
         preview_layout = QVBoxLayout()
         self.preview_label = QLabel("Tema ve widget seçimi yapın")
         self.preview_label.setAlignment(Qt.AlignCenter)
@@ -177,7 +217,7 @@ class VeloMetricsGUI(QMainWindow):
         main_layout.addWidget(right_panel, 1)
         
         # Files Group
-        files_group = QGroupBox("📁 Dosyalar / Files")
+        files_group = QGroupBox("📁 " + self.tr("files"))
         files_layout = QGridLayout()
         
         files_layout.addWidget(QLabel("Video:"), 0, 0)
@@ -206,46 +246,50 @@ class VeloMetricsGUI(QMainWindow):
         layout.addWidget(files_group)
         
         # User Settings Group
-        user_group = QGroupBox("👤 Kullanıcı Ayarları / User Settings")
+        user_group = QGroupBox("👤 " + self.tr("user_settings"))
         user_layout = QGridLayout()
         
-        user_layout.addWidget(QLabel("Yaş / Age:"), 0, 0)
+        self.age_label = QLabel(self.tr("age"))
+        user_layout.addWidget(self.age_label, 0, 0)
         self.age_spin = QSpinBox()
         self.age_spin.setRange(10, 100)
         self.age_spin.setValue(35)
         user_layout.addWidget(self.age_spin, 0, 1)
         
-        user_layout.addWidget(QLabel("Ağırlık / Weight (kg):"), 1, 0)
+        self.weight_label = QLabel(self.tr("weight_kg"))
+        user_layout.addWidget(self.weight_label, 1, 0)
         self.weight_spin = QDoubleSpinBox()
         self.weight_spin.setRange(30, 200)
         self.weight_spin.setValue(75)
         user_layout.addWidget(self.weight_spin, 1, 1)
         
-        user_layout.addWidget(QLabel("Bisiklet / Bike (kg):"), 2, 0)
+        self.bike_label = QLabel(self.tr("bike_kg"))
+        user_layout.addWidget(self.bike_label, 2, 0)
         self.bike_spin = QDoubleSpinBox()
         self.bike_spin.setRange(5, 30)
         self.bike_spin.setValue(10)
         user_layout.addWidget(self.bike_spin, 2, 1)
         
-        user_layout.addWidget(QLabel("Zaman Offset (dk:sn):"), 3, 0)
+        self.offset_label = QLabel(self.tr("time_offset"))
+        user_layout.addWidget(self.offset_label, 3, 0)
         offset_layout = QHBoxLayout()
         self.offset_min_spin = QSpinBox()
         self.offset_min_spin.setRange(-60, 60)
         self.offset_min_spin.setValue(0)
-        self.offset_min_spin.setSuffix(" dk")
+        self.offset_min_spin.setSuffix(" " + self.tr("min"))
         offset_layout.addWidget(self.offset_min_spin)
         self.offset_sec_spin = QSpinBox()
         self.offset_sec_spin.setRange(-59, 59)
         self.offset_sec_spin.setValue(0)
-        self.offset_sec_spin.setSuffix(" sn")
+        self.offset_sec_spin.setSuffix(" " + self.tr("sec"))
         offset_layout.addWidget(self.offset_sec_spin)
         user_layout.addLayout(offset_layout, 3, 1)
         
         user_group.setLayout(user_layout)
-        layout.addWidget(user_group)
+        layout.addWidget(user_group)Widget(user_group)
         
         # Theme Group
-        theme_group = QGroupBox("🎨 Tema / Theme")
+        theme_group = QGroupBox("🎨 " + self.tr("theme"))
         theme_layout = QHBoxLayout()
         
         theme_layout.addWidget(QLabel("Tema:"))
@@ -257,22 +301,23 @@ class VeloMetricsGUI(QMainWindow):
         theme_group.setLayout(theme_layout)
         layout.addWidget(theme_group)
         
+      
         # Widgets Group
-        widgets_group = QGroupBox("🎛️ Widget'lar / Widgets")
+        widgets_group = QGroupBox("🎛️ " + self.tr("widgets"))
         widgets_layout = QGridLayout()
         
         self.widget_checks = {}
         widgets = [
-            ('altitude', 'Yükseklik / Altitude'),
-            ('distance', 'Mesafe / Distance'),
-            ('heart_rate', 'Kalp / Heart Rate'),
-            ('speed', 'Hız / Speed'),
-            ('gradient', 'Eğim / Gradient'),
-            ('cadence', 'Kadans / Cadence'),
-            ('power', 'Güç / Power'),
-            ('elevation_profile', 'Eğim Grafiği / Elevation'),
-            ('route_map', 'Harita / Map'),
-            ('progress_bar', 'İlerleme / Progress')
+            ('altitude', self.tr('altitude')),
+            ('distance', self.tr('distance')),
+            ('heart_rate', self.tr('heart_rate')),
+            ('speed', self.tr('speed')),
+            ('gradient', self.tr('gradient')),
+            ('cadence', self.tr('cadence')),
+            ('power', self.tr('power')),
+            ('elevation_profile', self.tr('elevation_profile')),
+            ('route_map', self.tr('route_map')),
+            ('progress_bar', self.tr('progress_bar'))
         ]
         
         for i, (key, label) in enumerate(widgets):
@@ -286,7 +331,7 @@ class VeloMetricsGUI(QMainWindow):
         layout.addWidget(widgets_group)
         
         # Render Settings Group
-        render_group = QGroupBox("⚙️ Render Ayarları / Render Settings")
+        render_group = QGroupBox("⚙️ " + self.tr("render_settings"))
         render_layout = QGridLayout()
         
         self.demo_check = QCheckBox("Demo Modu / Demo Mode")
@@ -355,7 +400,7 @@ class VeloMetricsGUI(QMainWindow):
         layout.addLayout(control_layout)
         
         # Progress
-        progress_group = QGroupBox("📊 İlerleme / Progress")
+        progress_group = QGroupBox("📊 " + self.tr("progress"))
         progress_layout = QVBoxLayout()
         
         self.progress_bar = QProgressBar()
@@ -542,6 +587,84 @@ class VeloMetricsGUI(QMainWindow):
             self.preview_label.setText(f"Önizleme hatası: {str(e)}")
             self.preview_label.setStyleSheet("color: red; padding: 20px;")
     
+    
+    def change_language(self, lang):
+        self.current_lang = lang
+        self.update_ui_texts()
+        self.update_preview()
+    
+    def tr(self, key, **kwargs):
+        return get_text(key, self.current_lang, **kwargs)
+    
+    
+    def change_units(self, unit_system):
+        if unit_system == 'Imperial':
+            current_weight = self.weight_spin.value()
+            current_bike = self.bike_spin.value()
+            self.weight_spin.setValue(current_weight * 2.20462)
+            self.bike_spin.setValue(current_bike * 2.20462)
+            if self.weight_label:
+                self.weight_label.setText(self.tr('weight_lb'))
+            if self.bike_label:
+                self.bike_label.setText(self.tr('bike_lb'))
+        else:
+            current_weight = self.weight_spin.value()
+            current_bike = self.bike_spin.value()
+            self.weight_spin.setValue(current_weight / 2.20462)
+            self.bike_spin.setValue(current_bike / 2.20462)
+            if self.weight_label:
+                self.weight_label.setText(self.tr('weight_kg'))
+            if self.bike_label:
+                self.bike_label.setText(self.tr('bike_kg'))
+
+    
+    def update_ui_texts(self):
+        self.setWindowTitle(self.tr('window_title'))
+        
+        for i in range(self.centralWidget().layout().itemAt(0).widget().layout().count()):
+            item = self.centralWidget().layout().itemAt(0).widget().layout().itemAt(i)
+            if item and item.widget():
+                widget = item.widget()
+                if isinstance(widget, QGroupBox):
+                    title = widget.title()
+                    if 'files' in title or '📁' in title:
+                        widget.setTitle('📁 ' + self.tr('files'))
+                    elif 'user_settings' in title or '👤' in title:
+                        widget.setTitle('👤 ' + self.tr('user_settings'))
+                    elif 'theme' in title or '🎨' in title:
+                        widget.setTitle('🎨 ' + self.tr('theme'))
+                    elif 'widgets' in title or '🎛️' in title:
+                        widget.setTitle('🎛️ ' + self.tr('widgets'))
+                    elif 'render_settings' in title or '⚙️' in title:
+                        widget.setTitle('⚙️ ' + self.tr('render_settings'))
+                    elif 'progress' in title or '📊' in title:
+                        widget.setTitle('📊 ' + self.tr('progress'))
+                    elif 'language' in title or '🌐' in title:
+                        widget.setTitle('🌐 ' + self.tr('language'))
+        
+        for i in range(self.centralWidget().layout().itemAt(1).widget().layout().count()):
+            item = self.centralWidget().layout().itemAt(1).widget().layout().itemAt(i)
+            if item and item.widget():
+                widget = item.widget()
+                if isinstance(widget, QGroupBox) and '🖼️' in widget.title():
+                    widget.setTitle('🖼️ ' + self.tr('preview'))
+        
+        self.start_btn.setText('▶ ' + self.tr('start'))
+        self.pause_btn.setText('⏸ ' + self.tr('pause'))
+        self.stop_btn.setText('⏹ ' + self.tr('stop'))
+        self.demo_check.setText(self.tr('demo_mode'))
+        
+        self.offset_min_spin.setSuffix(" " + self.tr("min"))
+        self.offset_sec_spin.setSuffix(" " + self.tr("sec"))
+        self.start_min_spin.setSuffix(" " + self.tr("min"))
+        self.start_sec_spin.setSuffix(" " + self.tr("sec"))
+        self.end_min_spin.setSuffix(" " + self.tr("min"))
+        self.end_sec_spin.setSuffix(" " + self.tr("sec"))
+        
+        if 'Ready' in self.status_label.text() or 'Hazır' in self.status_label.text():
+            self.status_label.setText(self.tr('ready'))
+
+
     def start_render(self):
         if not self.video_input.text() or not self.gpx_input.text():
             self.status_label.setText("❌ Video ve GPX dosyası seçin!")
@@ -565,8 +688,8 @@ class VeloMetricsGUI(QMainWindow):
             'theme': self.theme_combo.currentText(),
             'time_offset': time_offset,
             'user_age': self.age_spin.value(),
-            'rider_weight': self.weight_spin.value(),
-            'bike_weight': self.bike_spin.value(),
+            'rider_weight': self.weight_spin.value() / 2.20462 if self.units_combo.currentText() == 'Imperial' else self.weight_spin.value(),
+            'bike_weight': self.bike_spin.value() / 2.20462 if self.units_combo.currentText() == 'Imperial' else self.bike_spin.value(),
             'demo_mode': self.demo_check.isChecked(),
             'demo_duration': self.demo_duration_spin.value(),
             'start_time': start_time,

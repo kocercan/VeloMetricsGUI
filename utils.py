@@ -314,7 +314,7 @@ def draw_power_icon(img, cx, cy, size, color, val=None):
     scale = 1.0 + min(0.3, power / 1000)  # Max %30 büyüme
     scaled_s = int(s * scale)
     
-    # şimşek şekli
+    # şimşek şekli - daha kalın çizgi
     pts = np.array([
         [cx - scaled_s//3, cy - scaled_s],
         [cx + scaled_s//4, cy - scaled_s//4],
@@ -323,7 +323,11 @@ def draw_power_icon(img, cx, cy, size, color, val=None):
         [cx - scaled_s//4, cy + scaled_s//4],
         [cx + scaled_s//4, cy + scaled_s//4]
     ], np.int32)
+    
+    # Önce dolu şimşek çiz
     cv2.fillPoly(img, [pts], color, cv2.LINE_AA)
+    # Sonra kontur ekle (daha belirgin)
+    cv2.polylines(img, [pts], True, color, 2, cv2.LINE_AA)
     
     # Yüksek güçte glow efekti
     if power > 200:
@@ -335,7 +339,7 @@ def draw_power_icon(img, cx, cy, size, color, val=None):
             [cx - (scaled_s+2)//4, cy + (scaled_s+2)//4],
             [cx + (scaled_s+2)//4, cy + (scaled_s+2)//4]
         ], np.int32)
-        glow_color = tuple(int(c * 0.3) for c in color)
+        glow_color = tuple(int(c * 0.5) for c in color)
         cv2.fillPoly(img, [glow_pts], glow_color, cv2.LINE_AA)
 
 

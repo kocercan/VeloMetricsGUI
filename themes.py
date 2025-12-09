@@ -55,6 +55,14 @@ THEME_CLASSIC = {
         'zone3': (50, 220, 220),            # Zone 3: Sarı / Yellow
         'zone4': (50, 150, 255),            # Zone 4: Turuncu / Orange
         'zone5': (50, 50, 255),             # Zone 5: Kırmızı / Red
+        
+        # Power Zone renkleri / Power Zone colors
+        'power_zone1': (200, 200, 200),     # Zone 1: Açık Gri / Light Gray
+        'power_zone2': (100, 200, 100),     # Zone 2: Yeşil / Green
+        'power_zone3': (50, 220, 220),      # Zone 3: Sarı / Yellow
+        'power_zone4': (50, 150, 255),      # Zone 4: Turuncu / Orange
+        'power_zone5': (50, 50, 255),       # Zone 5: Kırmızı / Red
+        'power_zone6': (128, 0, 255),       # Zone 6: Mor / Purple
     },
     'opacity': {
         'panel_bg_alpha': 0.7,
@@ -117,6 +125,14 @@ THEME_MINIMAL = {
         'zone3': (255, 255, 255),           # Beyaz / White
         'zone4': (255, 255, 255),           # Beyaz / White
         'zone5': (255, 255, 255),           # Beyaz / White
+        
+        # Power Zone renkleri / Power Zone colors
+        'power_zone1': (255, 255, 255),
+        'power_zone2': (255, 255, 255),
+        'power_zone3': (255, 255, 255),
+        'power_zone4': (255, 255, 255),
+        'power_zone5': (255, 255, 255),
+        'power_zone6': (255, 255, 255),
     },
     'opacity': {
         'panel_bg_alpha': 0.0,              # Arka plan kapalı / Background disabled
@@ -179,6 +195,14 @@ THEME_NEON = {
         'zone3': (255, 255, 0),             # Sarı / Yellow
         'zone4': (255, 128, 0),             # Turuncu / Orange
         'zone5': (255, 0, 0),               # Kırmızı / Red
+        
+        # Power Zone renkleri / Power Zone colors
+        'power_zone1': (200, 200, 200),
+        'power_zone2': (0, 255, 0),
+        'power_zone3': (255, 255, 0),
+        'power_zone4': (255, 128, 0),
+        'power_zone5': (255, 0, 0),
+        'power_zone6': (255, 0, 255),
     },
     'opacity': {
         'panel_bg_alpha': 0.8,
@@ -241,6 +265,14 @@ THEME_RETRO = {
         'zone3': (255, 255, 100),           # Sarı / Yellow
         'zone4': (255, 150, 100),           # Turuncu / Orange
         'zone5': (255, 100, 255),           # Magenta
+        
+        # Power Zone renkleri / Power Zone colors
+        'power_zone1': (200, 200, 200),
+        'power_zone2': (100, 255, 100),
+        'power_zone3': (255, 255, 100),
+        'power_zone4': (255, 150, 100),
+        'power_zone5': (255, 100, 100),
+        'power_zone6': (255, 100, 255),
     },
     'opacity': {
         'panel_bg_alpha': 0.75,
@@ -303,6 +335,14 @@ THEME_SPORT = {
         'zone3': (0, 255, 255),             # Sarı / Yellow
         'zone4': (0, 150, 255),             # Turuncu / Orange
         'zone5': (0, 0, 255),               # Kırmızı / Red
+        
+        # Power Zone renkleri / Power Zone colors
+        'power_zone1': (200, 200, 200),
+        'power_zone2': (0, 255, 0),
+        'power_zone3': (0, 255, 255),
+        'power_zone4': (0, 150, 255),
+        'power_zone5': (0, 0, 255),
+        'power_zone6': (128, 0, 255),
     },
     'opacity': {
         'panel_bg_alpha': 0.85,
@@ -364,6 +404,14 @@ THEME_PERFORMANCE = {
         'zone3': (255, 255, 255),
         'zone4': (255, 255, 255),
         'zone5': (255, 255, 255),
+        
+        # Power Zone renkleri / Power Zone colors
+        'power_zone1': (255, 255, 255),
+        'power_zone2': (255, 255, 255),
+        'power_zone3': (255, 255, 255),
+        'power_zone4': (255, 255, 255),
+        'power_zone5': (255, 255, 255),
+        'power_zone6': (255, 255, 255),
     },
     'opacity': {
         'panel_bg_alpha': 0.0,      # Tüm arka planlar kapalı / All backgrounds off

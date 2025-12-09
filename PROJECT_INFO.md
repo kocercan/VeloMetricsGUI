@@ -170,24 +170,17 @@ VeloMetrics/
 python3.12 gui_app.py  # Test GUI directly
 ```
 
-### Building
+### Building (One-Line Command)
 ```bash
-python3.12 -m PyInstaller --clean velometrics_new.spec
+python3.12 -m PyInstaller --clean velometrics_new.spec 2>&1 | tail -2 && rm -rf VeloMetrics.AppDir VeloMetrics-x86_64.AppImage && mkdir -p VeloMetrics.AppDir/usr/bin VeloMetrics.AppDir/usr/share && cp dist/VeloMetrics VeloMetrics.AppDir/usr/bin/ && cp onizleme.png VeloMetrics.AppDir/usr/share/ && cp AppRun VeloMetrics.AppDir/ && chmod +x VeloMetrics.AppDir/AppRun && cp velometrics.desktop VeloMetrics.AppDir/ && cp onizleme.png VeloMetrics.AppDir/velometrics.png && export ARCH=x86_64 && ./appimagetool-x86_64.AppImage -n VeloMetrics.AppDir 2>&1 | tail -1 && chmod +x VeloMetrics-x86_64.AppImage && ls -lh VeloMetrics-x86_64.AppImage
 ```
 
-### Creating AppImage
-```bash
-rm -rf VeloMetrics.AppDir VeloMetrics-x86_64.AppImage
-mkdir -p VeloMetrics.AppDir/usr/bin VeloMetrics.AppDir/usr/share
-cp dist/VeloMetrics VeloMetrics.AppDir/usr/bin/
-cp onizleme.png VeloMetrics.AppDir/usr/share/
-cp AppRun VeloMetrics.AppDir/
-chmod +x VeloMetrics.AppDir/AppRun
-cp velometrics.desktop VeloMetrics.AppDir/
-cp onizleme.png VeloMetrics.AppDir/velometrics.png
-ARCH=x86_64 ./appimagetool-x86_64.AppImage -n VeloMetrics.AppDir
-chmod +x VeloMetrics-x86_64.AppImage
-```
+This command:
+1. Builds with PyInstaller
+2. Creates AppImage directory structure
+3. Copies all necessary files
+4. Packages into AppImage
+5. Shows final file size
 
 ## 📝 Code Style
 - Python 3.12 syntax

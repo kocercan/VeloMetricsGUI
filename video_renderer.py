@@ -65,7 +65,7 @@ def validate_and_prepare():
     
     print(f"\n📍 Loading GPX file: {GPX_DOSYASI}")
     try:
-        data_handler = DataHandler(GPX_DOSYASI)
+        data_handler = DataHandler(GPX_DOSYASI, ZAMAN_OFFSET_SANIYE)
     except (FileNotFoundError, ValueError) as e:
         print(f"❌ ERROR: {e}")
         sys.exit(1)

@@ -12,7 +12,7 @@ from config import (
 )
 from config import TOP_WIDGET_OFFSET_PX
 from widgets import (
-    draw_panel_v2, draw_heart_panel, draw_pro_map,
+    draw_panel_v2, draw_heart_panel, draw_power_panel, draw_pro_map,
     draw_elevation_profile, draw_progress_bar,
     draw_mountain_icon, draw_route_icon, draw_speed_icon,
     draw_gradient_icon, draw_cadence_icon, get_gradient_color
@@ -204,9 +204,7 @@ def render_unified_hud(frame, data, data_handler, t):
         elif widget_type == 'heart_rate':
             draw_heart_panel(hud, render_W - pad - bw, widget_y, bw, bh, value, beat_phase)
         elif widget_type == 'power':
-            draw_panel_v2(hud, render_W - pad - bw, widget_y, bw, bh,
-                          "POWER", value, "power",
-                          draw_power_icon, COLORS['power'])
+            draw_power_panel(hud, render_W - pad - bw, widget_y, bw, bh, value)
         elif widget_type == 'cadence':
             draw_panel_v2(hud, render_W - pad - bw, widget_y, bw, bh,
                           "CADENCE", value, "cadence",

@@ -13,7 +13,7 @@ import numpy as np
 from datetime import timedelta
 from geopy.distance import geodesic
 import math
-from config import HR_ZONES, ZAMAN_OFFSET_SANIYE
+from config import HR_ZONES, ZAMAN_OFFSET_SANIYE, POWER_ZONES, USER_FTP
 
 
 # ================================================================
@@ -30,6 +30,7 @@ def parse_gpx(file_path):
     - Yükseklik (ele)
     - Kalp atış hızı (hr) - varsa
     - Kadans (cad) - varsa
+    - Güç (power) - varsa
     - Kümülatif mesafe (cum_dist)
     
     Args:
@@ -55,8 +56,9 @@ def parse_gpx(file_path):
             for point in segment.points:
                 hr = None
                 cad = None
+                power = None
                 
-                # Extension verilerini ara (kalp atış, kadans)
+                # Extension verilerini ara (kalp atış, kadans, güç)
                 if point.extensions:
                     for ext in point.extensions:
                         for child in ext:
@@ -73,6 +75,13 @@ def parse_gpx(file_path):
                             if 'cad' in tag_lower:
                                 try:
                                     cad = int(child.text)
+                                except (ValueError, TypeError):
+                                    pass
+                            
+                            # Güç ara (power, watts)
+                            if 'power' in tag_lower or 'watts' in tag_lower:
+                                try:
+                                    power = int(child.text)
                                 except (ValueError, TypeError):
                                     pass
                 
@@ -94,6 +103,7 @@ def parse_gpx(file_path):
                     'ele': point.elevation or 0,
                     'hr': hr,
                     'cad': cad,
+                    'power': power,
                     'cum_dist': total_dist,
                     'seg_dist': d
                 })
@@ -140,6 +150,46 @@ def get_hr_zone(hr):
     
     # hr >= 300'ün üzeri (acil durum)
     return 5, COLORS['zone5'], HR_ZONES[5]['name']
+
+
+# ================================================================
+#  POWER ZONE SİSTEMİ
+#  ================================================================
+
+def get_power_zone(power):
+    """
+    Güç değerine göre zone (1-6) belirle.
+    
+    Zone detayları config.POWER_ZONES'de tanımlanmış.
+    
+    Args:
+        power (float/int): Güç (Watt)
+    
+    Returns:
+        tuple: (zone_number, zone_color, zone_text, ftp_percent)
+        Örnek: (3, (255, 150, 0), "ZONE 3", 85)
+    """
+    from config import COLORS, POWER_ZONES, USER_FTP
+    
+    if not power or power == 0:
+        return None, (128, 128, 128), "---", None
+    
+    if not POWER_ZONES:
+        # FTP tanımlı değil
+        return None, COLORS.get('accent', (0, 255, 255)), "---", None
+    
+    # Zone'u belirle
+    for zone_num in range(1, 7):
+        zone_info = POWER_ZONES[zone_num]
+        if zone_info['min'] <= power < zone_info['max']:
+            zone_color = COLORS.get(f'power_zone{zone_num}', COLORS.get(f'zone{min(zone_num, 5)}', (128, 128, 128)))
+            ftp_percent = int((power / USER_FTP) * 100) if USER_FTP else None
+            return zone_num, zone_color, zone_info['name'], ftp_percent
+    
+    # power > max
+    zone_color = COLORS.get('power_zone6', COLORS.get('zone5', (255, 0, 0)))
+    ftp_percent = int((power / USER_FTP) * 100) if USER_FTP else None
+    return 6, zone_color, POWER_ZONES[6]['name'], ftp_percent
 
 
 # ================================================================
@@ -241,13 +291,15 @@ class DataHandler:
     - Dinamik metrikler hesapla (hız, eğim, heading)
     """
     
-    def __init__(self, gpx_file_path):
+    def __init__(self, gpx_file_path, time_offset_seconds=0):
         """
         DataHandler'ı initialize et.
         
         Args:
             gpx_file_path (str): GPX dosyasının yolu
+            time_offset_seconds (int): Zaman offset (saniye)
         """
+        self.time_offset = time_offset_seconds
         self.points = parse_gpx(gpx_file_path)
         
         if not self.points:
@@ -261,6 +313,17 @@ class DataHandler:
         
         # Power smoothing cache
         self.power_history = []
+        self.power_3s_history = []
+        self.power_10s_history = []
+        self.power_30s_history = []
+        
+        # Index cache for faster lookup
+        self.last_idx = 0
+        
+        # GPX'te power verisi var mı kontrol et
+        self.has_gpx_power = any(point.get('power') is not None for point in self.points)
+        if self.has_gpx_power:
+            print(f"✅ GPX file contains power data")
         
         print(f"📊 Data Summary:")
         print(f"   • Start: {self.gpx_start}")
@@ -288,7 +351,9 @@ class DataHandler:
                 - heading: Hareket yönü (derece)
         """
         # GPX zamanını hesapla (offset ile)
-        target_time = self.gpx_start + timedelta(seconds=t_video + ZAMAN_OFFSET_SANIYE)
+        # Pozitif offset: GPX videodan ÖNCE başladı
+        # Negatif offset: GPX videodan SONRA başladı
+        target_time = self.gpx_start + timedelta(seconds=t_video + self.time_offset)
         
         # Başlangıçtan önce
         if target_time <= self.points[0]['t']:
@@ -316,12 +381,16 @@ class DataHandler:
             })
             return data
         
-        # İki point arasında interpolasyon yap
-        for i in range(len(self.points) - 1):
+        # İki point arasında interpolasyon yap (cached index'ten başla)
+        start_idx = max(0, self.last_idx - 5)  # Biraz geriye git güvenlik için
+        
+        for i in range(start_idx, len(self.points) - 1):
             p1, p2 = self.points[i], self.points[i + 1]
             
             # Hedef zaman bu iki point arasında mı?
             if p1['t'] <= target_time <= p2['t']:
+                # Cache'i güncelle
+                self.last_idx = i
                 # Zaman oranı hesapla (0-1)
                 total_sec = (p2['t'] - p1['t']).total_seconds()
                 if total_sec == 0:
@@ -352,6 +421,15 @@ class DataHandler:
                 elif p2['cad']:
                     cad = p2['cad']
                 
+                # Güç interpolasyon (GPX'ten varsa)
+                gpx_power = None
+                if p1.get('power') and p2.get('power'):
+                    gpx_power = int(p1['power'] + ratio * (p2['power'] - p1['power']))
+                elif p1.get('power'):
+                    gpx_power = p1['power']
+                elif p2.get('power'):
+                    gpx_power = p2['power']
+                
                 # Hız hesapla (m/s → km/h) using precomputed segment distance
                 dist_seg = p2.get('seg_dist', None)
                 if dist_seg is None:
@@ -374,9 +452,17 @@ class DataHandler:
                 # Hareket yönü
                 heading = calculate_heading(self.points, i)
                 
-                # Güç hesapla ve smooth et
-                raw_power = calculate_power(speed, grade)
+                # Güç hesapla - GPX'ten varsa onu kullan, yoksa hesapla
+                from config import POWER_CONFIG
+                if POWER_CONFIG.get('use_gpx_power', True) and gpx_power is not None:
+                    raw_power = gpx_power
+                else:
+                    raw_power = calculate_power(speed, grade)
+                
                 power = self._smooth_power(raw_power)
+                power_3s = self._smooth_power_window(raw_power, self.power_3s_history, POWER_CONFIG['avg_window_3s'])
+                power_10s = self._smooth_power_window(raw_power, self.power_10s_history, POWER_CONFIG['avg_window_10s'])
+                power_30s = self._smooth_power_window(raw_power, self.power_30s_history, POWER_CONFIG['avg_window_30s'])
                 
                 return {
                     'lat': lat,
@@ -387,6 +473,9 @@ class DataHandler:
                     'speed': speed,
                     'grade': grade,
                     'power': power,
+                    'power_3s': power_3s,
+                    'power_10s': power_10s,
+                    'power_30s': power_30s,
                     'cum_dist': cur_dist,
                     'progress': progress,
                     'idx': i,
@@ -426,7 +515,7 @@ class DataHandler:
         GPX dosyasında belirli bir veri tipinin var olup olmadığını kontrol et.
         
         Args:
-            data_type (str): Kontrol edilecek veri tipi ('hr', 'cad')
+            data_type (str): Kontrol edilecek veri tipi ('hr', 'cad', 'power')
         
         Returns:
             bool: Veri tipi GPX'te varsa True
@@ -435,6 +524,8 @@ class DataHandler:
             return any(point.get('hr') is not None for point in self.points)
         elif data_type == 'cad':
             return any(point.get('cad') is not None for point in self.points)
+        elif data_type == 'power':
+            return self.has_gpx_power
         return False
     
     def _smooth_power(self, raw_power):
@@ -470,6 +561,32 @@ class DataHandler:
         weight_sum = sum(weights)
         
         return weighted_sum / weight_sum
+    
+    def _smooth_power_window(self, raw_power, history, window_seconds):
+        """
+        Belirli bir zaman penceresi için güç ortalaması hesapla.
+        
+        Args:
+            raw_power (float): Ham güç değeri
+            history (list): Geçmiş değerler listesi
+            window_seconds (int): Pencere boyutu (saniye)
+        
+        Returns:
+            float: Ortalama güç değeri
+        """
+        from config import POWER_CONFIG
+        
+        clamped_power = max(POWER_CONFIG['min_power'], 
+                           min(POWER_CONFIG['max_power'], raw_power))
+        
+        history.append(clamped_power)
+        
+        # Window boyutunu sınırla (saniye bazlı)
+        if len(history) > window_seconds:
+            history[:] = history[-window_seconds:]
+        
+        # Basit ortalama
+        return sum(history) / len(history) if history else 0
 
 
 if __name__ == "__main__":

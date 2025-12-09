@@ -182,6 +182,97 @@ def draw_panel_v2(img, x, y, w, h, title, value, unit_type, icon_func, icon_colo
 
 
 # ================================================================
+#  GÜÇ PANELİ - ZONE SİSTEMİ İLE
+#  ================================================================
+
+def draw_power_panel(img, x, y, w, h, power_value):
+    """
+    Güç paneli - Zone göstergesi ile.
+    
+    Layout:
+    ┌──────────────────────────────────────┐
+    │ [ZONE]  POWER                    %FTP │
+    │ [icon] 250 W                         │
+    │ ◼ ◼ ◼ ◼ ◼ ◼  (Zone bar - 6 segment)   │
+    └──────────────────────────────────────┘
+    
+    Args:
+        img: Hedef resim
+        x, y: Konum
+        w, h: Boyut
+        power_value: Güç değeri (Watt)
+    """
+    from data_handler import get_power_zone
+    
+    # İçbükey arka plan
+    draw_concave_rect_fast(img, x, y, w, h, BORDER_RADIUS['panel_corner'], 
+                          OPACITY['panel_bg_alpha'])
+
+    # Zone bilgisini al
+    zone_num, zone_color, zone_text, ftp_percent = get_power_zone(power_value)
+
+    # Icon sizes relative to panel height
+    icon_margin = max(6, int(h * 0.12))
+    icon_size = max(12, h - 2 * icon_margin)
+    icon_cx = x + icon_margin + icon_size // 2
+    icon_cy = y + h // 2
+
+    # Güç ikonu
+    from utils import draw_power_icon
+    draw_power_icon(img, icon_cx, icon_cy, int(icon_size * ADVANCED_CONFIG['icon_size_ratio']), zone_color, power_value)
+
+    # Başlık and value positions
+    text_x = x + icon_margin + icon_size + max(8, int(h * 0.08))
+    title_y = y + max(14, int(h * 0.25))
+    value_y = y + h - max(20, int(h * 0.35))
+
+    draw_text(img, "POWER", (text_x, title_y), FONT_CONFIG.get('font_face_title'), FONT_CONFIG['title_size'], COLORS['text_main'], FONT_CONFIG['title_thickness'], line_type=cv2.LINE_AA)
+
+    power_str = str(int(power_value)) if power_value else "--"
+    draw_text(img, power_str, (text_x, value_y), FONT_CONFIG.get('font_face_value'), FONT_CONFIG['value_size'], COLORS['text_main'], FONT_CONFIG['value_thickness'], line_type=cv2.LINE_AA)
+
+    (vw, _), _ = cv2.getTextSize(power_str, _resolve_face(FONT_CONFIG.get('font_face_value')), 
+                                 FONT_CONFIG['value_size'], 
+                                 max(1, int(round(FONT_CONFIG['value_thickness']))))
+    draw_text(img, "W", (text_x + vw + max(4, int(h * 0.03)), value_y), FONT_CONFIG.get('font_face_unit'), FONT_CONFIG['unit_size'], COLORS['text_sub'], FONT_CONFIG['unit_thickness'], line_type=cv2.LINE_AA)
+
+    # Zone indicator (top right corner)
+    if zone_num and WIDGETS_ENABLED.get('power', True):
+        zone_w = 58
+        zone_h = 16
+        zone_x = x + w - zone_w - 6
+        zone_y = y + 6
+        
+        # Zone pill background
+        radius = zone_h // 2
+        cv2.circle(img, (zone_x + radius, zone_y + radius), radius, zone_color, -1, cv2.LINE_AA)
+        cv2.rectangle(img, (zone_x + radius, zone_y), (zone_x + zone_w - radius, zone_y + zone_h), zone_color, -1)
+        cv2.circle(img, (zone_x + zone_w - radius, zone_y + radius), radius, zone_color, -1, cv2.LINE_AA)
+        
+        # Zone text
+        draw_text(img, zone_text, (zone_x + 5, zone_y + 12), FONT_CONFIG.get('font_face_small'), FONT_CONFIG['small_size'], (255, 255, 255), FONT_CONFIG['small_thickness'], line_type=cv2.LINE_AA, outline_color=(0, 0, 0), outline=True)
+    
+    # FTP % indicator (below zone)
+    if ftp_percent and WIDGETS_ENABLED.get('power', True):
+        ftp_str = f"{ftp_percent}%"
+        ftp_x = x + w - 35
+        ftp_y = y + 28
+        draw_text(img, ftp_str, (ftp_x, ftp_y), FONT_CONFIG.get('font_face_small'), FONT_CONFIG['small_size'], COLORS['text_sub'], FONT_CONFIG['small_thickness'], line_type=cv2.LINE_AA)
+
+    # Zone bar (6 segments)
+    if zone_num and WIDGETS_ENABLED.get('power', True):
+        bar_y = y + h - max(8, int(h * 0.15))
+        bar_width = w - 2 * icon_margin
+        bar_height = max(3, int(h * 0.06))
+        segment_width = bar_width // 6
+        
+        for i in range(1, 7):
+            seg_x = x + icon_margin + (i-1) * segment_width
+            seg_color = COLORS.get(f'power_zone{i}', COLORS.get(f'zone{min(i, 5)}', (60, 60, 60))) if i == zone_num else (60, 60, 60)
+            cv2.rectangle(img, (seg_x, bar_y), (seg_x + segment_width - 2, bar_y + bar_height), seg_color, -1)
+
+
+# ================================================================
 #  KALP ATIŞI PANELİ - ZONE SİSTEMİ İLE
 #  ================================================================
 

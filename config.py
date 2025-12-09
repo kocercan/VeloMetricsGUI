@@ -20,8 +20,8 @@ from messages import print_message, print_section, print_success, print_error, p
 🎯 BURADAN BAŞLA! Kendi dosya yollarını gir
 🎯 START HERE! Enter your own file paths
 """
-GPX_DOSYASI = "ornek.gpx"                    # GPX iz dosyası / GPX track file
-VIDEO_DOSYASI = "VID_20251202_131330.mp4"     # Video dosyası / Video file  
+GPX_DOSYASI = "mornek.gpx"                    # GPX iz dosyası / GPX track file
+VIDEO_DOSYASI = "VID_20251207_123626.mp4"     # Video dosyası / Video file  
 # Otomatik tarih-zaman eklemeli çıkış dosyası / Auto date-time output file
 import datetime
 base_output_name = "vlog_PRO_v5"
@@ -65,7 +65,7 @@ theme_icon_config = get_icon_style(ICON_STYLE)
 ZAMAN_OFFSET_SANIYE: GPX'in video'dan kaç saniye önceden başladığını belirtir
 ZAMAN_OFFSET_SANIYE: How many seconds GPX started before the video
 """
-ZAMAN_OFFSET_SANIYE = 430  # saniye / seconds
+ZAMAN_OFFSET_SANIYE = 300  # saniye / seconds
 
 # ==================== 4. TEST MODU ====================
 # ==================== 4. TEST MODE ====================
@@ -134,7 +134,34 @@ POWER_CONFIG = {
     'smoothing_window': 15,     # Smoothing penceresi (artırıldı) / Smoothing window (increased)
     'min_power': 0,             # Min güç / Min power (W)
     'max_power': 1500,          # Max güç / Max power (W)
+    'use_gpx_power': True,      # GPX'ten power verisi kullan / Use power data from GPX
+    'avg_window_3s': 3,         # 3 saniye ortalama / 3 second average
+    'avg_window_10s': 10,       # 10 saniye ortalama / 10 second average
+    'avg_window_30s': 30,       # 30 saniye ortalama / 30 second average
 }
+
+# ==================== 6.2.1. FTP VE POWER ZONES ====================
+# ==================== 6.2.1. FTP AND POWER ZONES ====================
+"""
+⚡ FTP (Functional Threshold Power) ve power zone'ları
+⚡ FTP (Functional Threshold Power) and power zones
+"""
+USER_FTP = None  # FTP değeri (Watt) - None ise zone gösterilmez / FTP value (Watts) - None = no zones shown
+
+def calculate_power_zones(ftp):
+    """FTP'ye göre power zone'larını hesapla / Calculate power zones by FTP"""
+    if not ftp or ftp <= 0:
+        return None
+    return {
+        1: {'min': 0,                'max': int(ftp * 0.55), 'name': 'ZONE 1', 'desc': 'Active Recovery'},
+        2: {'min': int(ftp * 0.55),  'max': int(ftp * 0.75), 'name': 'ZONE 2', 'desc': 'Endurance'},
+        3: {'min': int(ftp * 0.75),  'max': int(ftp * 0.90), 'name': 'ZONE 3', 'desc': 'Tempo'},
+        4: {'min': int(ftp * 0.90),  'max': int(ftp * 1.05), 'name': 'ZONE 4', 'desc': 'Threshold'},
+        5: {'min': int(ftp * 1.05),  'max': int(ftp * 1.20), 'name': 'ZONE 5', 'desc': 'VO2 Max'},
+        6: {'min': int(ftp * 1.20),  'max': 9999,            'name': 'ZONE 6', 'desc': 'Anaerobic'},
+    }
+
+POWER_ZONES = calculate_power_zones(USER_FTP)
 
 # ==================== 6.3. KALP ATIŞI ZONE'LARI ====================
 # ==================== 6.3. HEART RATE ZONES ====================

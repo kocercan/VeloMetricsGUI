@@ -57,6 +57,8 @@ class RenderThread(QThread):
             config.USER_AGE = self.settings['user_age']
             config.RIDER_WEIGHT_KG = self.settings['rider_weight']
             config.BIKE_WEIGHT_KG = self.settings['bike_weight']
+            config.USER_FTP = self.settings.get('ftp', None)
+            config.POWER_ZONES = config.calculate_power_zones(config.USER_FTP)
             config.DEMO_MODU = self.settings['demo_mode']
             config.WIDGETS_ENABLED = self.settings['widgets']
             
@@ -69,7 +71,7 @@ class RenderThread(QThread):
             
             # Load video and GPX
             clip = VideoFileClip(config.VIDEO_DOSYASI)
-            data_handler = DataHandler(config.GPX_DOSYASI)
+            data_handler = DataHandler(config.GPX_DOSYASI, config.ZAMAN_OFFSET_SANIYE)
             
             W, H = int(clip.size[0]), int(clip.size[1])
             fps = clip.fps
@@ -117,7 +119,7 @@ class RenderThread(QThread):
                 out.write(composed)
                 
                 progress_pct = int((frame_idx + 1) / total_frames * 100)
-                render_fps = fps if frame_idx == 0 else (frame_idx + 1) / t_sec
+                render_fps = fps if frame_idx == 0 else (frame_idx + 1) / (frame_idx / fps)
                 self.progress.emit(progress_pct, render_fps)
             
             out.release()
@@ -162,19 +164,27 @@ class VeloMetricsGUI(QMainWindow):
         
     def initUI(self):
         self.setWindowTitle(self.tr("window_title"))
-        self.setGeometry(100, 100, 1200, 800)
+        self.setGeometry(100, 100, 1200, 870)
         
         central_widget = QWidget()
         self.setCentralWidget(central_widget)
         main_layout = QHBoxLayout(central_widget)
         
-        # Left panel - Settings
+        # Left panel - Settings with scroll
+        scroll_area = QScrollArea()
+        scroll_area.setWidgetResizable(True)
+        scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        
         left_panel = QWidget()
         layout = QVBoxLayout(left_panel)
         
-        # Right panel - Preview
+        scroll_area.setWidget(left_panel)
         
-        # Language Group (at top)
+        # Right panel - Preview + Controls
+        right_panel = QWidget()
+        right_layout = QVBoxLayout(right_panel)
+        
+        # Language Group
         lang_group = QGroupBox("🌐 " + self.tr("language"))
         lang_layout = QHBoxLayout()
         lang_layout.addWidget(QLabel(self.tr("language")))
@@ -184,7 +194,7 @@ class VeloMetricsGUI(QMainWindow):
         self.lang_combo.currentTextChanged.connect(self.change_language)
         lang_layout.addWidget(self.lang_combo)
         lang_group.setLayout(lang_layout)
-        layout.addWidget(lang_group)
+        right_layout.addWidget(lang_group)
         
         # Units Group
         units_group = QGroupBox("📏 " + self.tr("units"))
@@ -196,9 +206,9 @@ class VeloMetricsGUI(QMainWindow):
         self.units_combo.currentTextChanged.connect(self.change_units)
         units_layout.addWidget(self.units_combo)
         units_group.setLayout(units_layout)
-        layout.addWidget(units_group)
-        right_panel = QWidget()
-        right_layout = QVBoxLayout(right_panel)
+        right_layout.addWidget(units_group)
+        
+        # Preview
         preview_group = QGroupBox("🖼️ " + self.tr("preview"))
         preview_layout = QVBoxLayout()
         self.preview_label = QLabel("Tema ve widget seçimi yapın")
@@ -211,9 +221,45 @@ class VeloMetricsGUI(QMainWindow):
         preview_layout.addWidget(self.preview_label)
         preview_group.setLayout(preview_layout)
         right_layout.addWidget(preview_group)
+        
+        # Control Buttons
+        control_layout = QHBoxLayout()
+        
+        self.start_btn = QPushButton("▶ Başlat / Start")
+        self.start_btn.clicked.connect(self.start_render)
+        self.start_btn.setStyleSheet("background-color: #4CAF50; color: white; font-weight: bold; padding: 10px;")
+        control_layout.addWidget(self.start_btn)
+        
+        self.pause_btn = QPushButton("⏸ Duraklat / Pause")
+        self.pause_btn.clicked.connect(self.pause_render)
+        self.pause_btn.setEnabled(False)
+        control_layout.addWidget(self.pause_btn)
+        
+        self.stop_btn = QPushButton("⏹ Durdur / Stop")
+        self.stop_btn.clicked.connect(self.stop_render)
+        self.stop_btn.setEnabled(False)
+        self.stop_btn.setStyleSheet("background-color: #f44336; color: white; font-weight: bold; padding: 10px;")
+        control_layout.addWidget(self.stop_btn)
+        
+        right_layout.addLayout(control_layout)
+        
+        # Progress
+        progress_group = QGroupBox("📊 " + self.tr("progress"))
+        progress_layout = QVBoxLayout()
+        
+        self.progress_bar = QProgressBar()
+        progress_layout.addWidget(self.progress_bar)
+        
+        self.status_label = QLabel("Hazır / Ready")
+        self.status_label.setAlignment(Qt.AlignCenter)
+        progress_layout.addWidget(self.status_label)
+        
+        progress_group.setLayout(progress_layout)
+        right_layout.addWidget(progress_group)
         right_layout.addStretch()
         
-        main_layout.addWidget(left_panel, 2)
+        scroll_area.setMinimumWidth(630)
+        main_layout.addWidget(scroll_area, 2)
         main_layout.addWidget(right_panel, 1)
         
         # Files Group
@@ -285,8 +331,17 @@ class VeloMetricsGUI(QMainWindow):
         offset_layout.addWidget(self.offset_sec_spin)
         user_layout.addLayout(offset_layout, 3, 1)
         
+        self.ftp_label = QLabel("FTP (W):")
+        user_layout.addWidget(self.ftp_label, 4, 0)
+        self.ftp_spin = QSpinBox()
+        self.ftp_spin.setRange(0, 500)
+        self.ftp_spin.setValue(0)
+        self.ftp_spin.setSpecialValueText("Yok / None")
+        self.ftp_spin.setSuffix(" W")
+        user_layout.addWidget(self.ftp_spin, 4, 1)
+        
         user_group.setLayout(user_layout)
-        layout.addWidget(user_group)Widget(user_group)
+        layout.addWidget(user_group)
         
         # Theme Group
         theme_group = QGroupBox("🎨 " + self.tr("theme"))
@@ -377,41 +432,7 @@ class VeloMetricsGUI(QMainWindow):
         
         render_group.setLayout(render_layout)
         layout.addWidget(render_group)
-        
-        # Control Buttons
-        control_layout = QHBoxLayout()
-        
-        self.start_btn = QPushButton("▶ Başlat / Start")
-        self.start_btn.clicked.connect(self.start_render)
-        self.start_btn.setStyleSheet("background-color: #4CAF50; color: white; font-weight: bold; padding: 10px;")
-        control_layout.addWidget(self.start_btn)
-        
-        self.pause_btn = QPushButton("⏸ Duraklat / Pause")
-        self.pause_btn.clicked.connect(self.pause_render)
-        self.pause_btn.setEnabled(False)
-        control_layout.addWidget(self.pause_btn)
-        
-        self.stop_btn = QPushButton("⏹ Durdur / Stop")
-        self.stop_btn.clicked.connect(self.stop_render)
-        self.stop_btn.setEnabled(False)
-        self.stop_btn.setStyleSheet("background-color: #f44336; color: white; font-weight: bold; padding: 10px;")
-        control_layout.addWidget(self.stop_btn)
-        
-        layout.addLayout(control_layout)
-        
-        # Progress
-        progress_group = QGroupBox("📊 " + self.tr("progress"))
-        progress_layout = QVBoxLayout()
-        
-        self.progress_bar = QProgressBar()
-        progress_layout.addWidget(self.progress_bar)
-        
-        self.status_label = QLabel("Hazır / Ready")
-        self.status_label.setAlignment(Qt.AlignCenter)
-        progress_layout.addWidget(self.status_label)
-        
-        progress_group.setLayout(progress_layout)
-        layout.addWidget(progress_group)
+        layout.addStretch()
         
     def select_video(self):
         file, _ = QFileDialog.getOpenFileName(self, "Video Seç", "", "Video Files (*.mp4 *.mov *.avi)")
@@ -690,6 +711,7 @@ class VeloMetricsGUI(QMainWindow):
             'user_age': self.age_spin.value(),
             'rider_weight': self.weight_spin.value() / 2.20462 if self.units_combo.currentText() == 'Imperial' else self.weight_spin.value(),
             'bike_weight': self.bike_spin.value() / 2.20462 if self.units_combo.currentText() == 'Imperial' else self.bike_spin.value(),
+            'ftp': self.ftp_spin.value() if self.ftp_spin.value() > 0 else None,
             'demo_mode': self.demo_check.isChecked(),
             'demo_duration': self.demo_duration_spin.value(),
             'start_time': start_time,

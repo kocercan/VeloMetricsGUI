@@ -57,8 +57,9 @@ def parse_gpx(file_path):
                 hr = None
                 cad = None
                 power = None
+                temp = None
                 
-                # Extension verilerini ara (kalp atış, kadans, güç)
+                # Extension verilerini ara (kalp atış, kadans, güç, sıcaklık)
                 if point.extensions:
                     for ext in point.extensions:
                         for child in ext:
@@ -84,6 +85,13 @@ def parse_gpx(file_path):
                                     power = int(child.text)
                                 except (ValueError, TypeError):
                                     pass
+                            
+                            # Sıcaklık ara (atemp, temp)
+                            if 'atemp' in tag_lower or 'temp' in tag_lower:
+                                try:
+                                    temp = float(child.text)
+                                except (ValueError, TypeError):
+                                    pass
                 
                 # Mesafe hesapla (segment distance) - expensive geodesic called only once at parse time
                 if prev:
@@ -104,6 +112,7 @@ def parse_gpx(file_path):
                     'hr': hr,
                     'cad': cad,
                     'power': power,
+                    'temp': temp,
                     'cum_dist': total_dist,
                     'seg_dist': d
                 })
@@ -421,6 +430,15 @@ class DataHandler:
                 elif p2['cad']:
                     cad = p2['cad']
                 
+                # Sıcaklık interpolasyon
+                temp = None
+                if p1.get('temp') is not None and p2.get('temp') is not None:
+                    temp = p1['temp'] + ratio * (p2['temp'] - p1['temp'])
+                elif p1.get('temp') is not None:
+                    temp = p1['temp']
+                elif p2.get('temp') is not None:
+                    temp = p2['temp']
+                
                 # Güç interpolasyon (GPX'ten varsa)
                 gpx_power = None
                 if p1.get('power') and p2.get('power'):
@@ -470,6 +488,7 @@ class DataHandler:
                     'ele': ele,
                     'hr': hr,
                     'cad': cad,
+                    'temp': temp,
                     'speed': speed,
                     'grade': grade,
                     'power': power,
@@ -515,7 +534,7 @@ class DataHandler:
         GPX dosyasında belirli bir veri tipinin var olup olmadığını kontrol et.
         
         Args:
-            data_type (str): Kontrol edilecek veri tipi ('hr', 'cad', 'power')
+            data_type (str): Kontrol edilecek veri tipi ('hr', 'cad', 'power', 'temp')
         
         Returns:
             bool: Veri tipi GPX'te varsa True
@@ -526,6 +545,8 @@ class DataHandler:
             return any(point.get('cad') is not None for point in self.points)
         elif data_type == 'power':
             return self.has_gpx_power
+        elif data_type == 'temp':
+            return any(point.get('temp') is not None for point in self.points)
         return False
     
     def _smooth_power(self, raw_power):

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 import sys
 import os
+import json
+from pathlib import Path
 
 from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
                              QHBoxLayout, QLabel, QPushButton, QLineEdit, 
@@ -45,8 +47,11 @@ class RenderThread(QThread):
         
     def run(self):
         try:
+            print("[RENDER] Starting render thread...", flush=True)
             if not MODULES_AVAILABLE:
-                self.error.emit(f"Module import error: {IMPORT_ERROR}")
+                err_msg = f"Module import error: {IMPORT_ERROR}"
+                print(f"[RENDER ERROR] {err_msg}", flush=True)
+                self.error.emit(err_msg)
                 return
             
             # Update config
@@ -70,7 +75,9 @@ class RenderThread(QThread):
             config.PANEL_BG_ENABLED = current_theme['panel_bg_enabled']
             
             # Load video and GPX
+            print(f"[RENDER] Loading video: {config.VIDEO_DOSYASI}", flush=True)
             clip = VideoFileClip(config.VIDEO_DOSYASI)
+            print(f"[RENDER] Loading GPX: {config.GPX_DOSYASI}", flush=True)
             data_handler = DataHandler(config.GPX_DOSYASI, config.ZAMAN_OFFSET_SANIYE)
             
             W, H = int(clip.size[0]), int(clip.size[1])
@@ -91,9 +98,22 @@ class RenderThread(QThread):
             fourcc = cv2.VideoWriter_fourcc(*'mp4v')
             out = cv2.VideoWriter(output_file, fourcc, fps, (W, H))
             
+            # Generate summary screen if enabled
+            show_summary = self.settings.get('show_summary', True)
+            summary_duration = 10 if show_summary else 0
+            summary_frames = 0
+            summary_screen = None
+            
+            if show_summary:
+                from summary import draw_summary_screen
+                gender = self.settings.get('gender', 'male')
+                summary_screen = draw_summary_screen(W, H, data_handler, duration, config.RIDER_WEIGHT_KG, gender)
+                summary_frames = int(summary_duration * fps)
+            
             total_frames = int(duration * fps)
             hud_cache = {'t': -9999.0, 'bgr': None, 'alpha': None}
             
+            # Render video frames
             for frame_idx in range(total_frames):
                 if self.stopped:
                     break
@@ -106,6 +126,7 @@ class RenderThread(QThread):
                 img_bgr = cv2.cvtColor(frame_rgb, cv2.COLOR_RGB2BGR)
                 
                 data = data_handler.get_data(t_sec)
+                print(f"[RENDER] Frame {frame_idx}: data keys = {list(data.keys())}", flush=True)
                 hud_bgr, hud_alpha = render_unified_hud(img_bgr, data, data_handler, t_sec)
                 
                 if hud_alpha is not None and hud_bgr is not None:
@@ -118,9 +139,23 @@ class RenderThread(QThread):
                 
                 out.write(composed)
                 
-                progress_pct = int((frame_idx + 1) / total_frames * 100)
+                progress_pct = int((frame_idx + 1) / (total_frames + summary_frames) * 100)
                 render_fps = fps if frame_idx == 0 else (frame_idx + 1) / (frame_idx / fps)
                 self.progress.emit(progress_pct, render_fps)
+            
+            # Render summary frames if enabled
+            if show_summary and summary_screen is not None:
+                for frame_idx in range(summary_frames):
+                    if self.stopped:
+                        break
+                        
+                    while self.paused and not self.stopped:
+                        self.msleep(100)
+                    
+                    out.write(summary_screen)
+                    
+                    progress_pct = int((total_frames + frame_idx + 1) / (total_frames + summary_frames) * 100)
+                    self.progress.emit(progress_pct, fps)
             
             out.release()
             clip.close()
@@ -130,6 +165,9 @@ class RenderThread(QThread):
                 self.finished.emit(output_file)
             
         except Exception as e:
+            import traceback
+            err_msg = f"{str(e)}\n{traceback.format_exc()}"
+            print(f"[RENDER ERROR] {err_msg}", flush=True)
             self.error.emit(str(e))
     
     def pause(self):
@@ -160,7 +198,9 @@ class VeloMetricsGUI(QMainWindow):
         self.video_btn = None
         self.gpx_btn = None
         self.output_btn = None
+        self.settings_file = Path.home() / '.velometrics_settings.json'
         self.initUI()
+        self.load_settings()
         
     def initUI(self):
         self.setWindowTitle(self.tr("window_title"))
@@ -204,6 +244,7 @@ class VeloMetricsGUI(QMainWindow):
         self.units_combo.addItems(['Metric', 'Imperial'])
         self.units_combo.setCurrentText('Metric')
         self.units_combo.currentTextChanged.connect(self.change_units)
+        self.units_combo.currentTextChanged.connect(self.update_preview)
         units_layout.addWidget(self.units_combo)
         units_group.setLayout(units_layout)
         right_layout.addWidget(units_group)
@@ -225,17 +266,17 @@ class VeloMetricsGUI(QMainWindow):
         # Control Buttons
         control_layout = QHBoxLayout()
         
-        self.start_btn = QPushButton("▶ Başlat / Start")
+        self.start_btn = QPushButton("▶ " + self.tr("start"))
         self.start_btn.clicked.connect(self.start_render)
         self.start_btn.setStyleSheet("background-color: #4CAF50; color: white; font-weight: bold; padding: 10px;")
         control_layout.addWidget(self.start_btn)
         
-        self.pause_btn = QPushButton("⏸ Duraklat / Pause")
+        self.pause_btn = QPushButton("⏸ " + self.tr("pause"))
         self.pause_btn.clicked.connect(self.pause_render)
         self.pause_btn.setEnabled(False)
         control_layout.addWidget(self.pause_btn)
         
-        self.stop_btn = QPushButton("⏹ Durdur / Stop")
+        self.stop_btn = QPushButton("⏹ " + self.tr("stop"))
         self.stop_btn.clicked.connect(self.stop_render)
         self.stop_btn.setEnabled(False)
         self.stop_btn.setStyleSheet("background-color: #f44336; color: white; font-weight: bold; padding: 10px;")
@@ -250,7 +291,7 @@ class VeloMetricsGUI(QMainWindow):
         self.progress_bar = QProgressBar()
         progress_layout.addWidget(self.progress_bar)
         
-        self.status_label = QLabel("Hazır / Ready")
+        self.status_label = QLabel(self.tr("ready"))
         self.status_label.setAlignment(Qt.AlignCenter)
         progress_layout.addWidget(self.status_label)
         
@@ -266,27 +307,30 @@ class VeloMetricsGUI(QMainWindow):
         files_group = QGroupBox("📁 " + self.tr("files"))
         files_layout = QGridLayout()
         
-        files_layout.addWidget(QLabel("Video:"), 0, 0)
+        self.video_label = QLabel(self.tr("video"))
+        files_layout.addWidget(self.video_label, 0, 0)
         self.video_input = QLineEdit()
         files_layout.addWidget(self.video_input, 0, 1)
-        video_btn = QPushButton("Seç")
-        video_btn.clicked.connect(self.select_video)
-        files_layout.addWidget(video_btn, 0, 2)
+        self.video_btn = QPushButton(self.tr("select"))
+        self.video_btn.clicked.connect(self.select_video)
+        files_layout.addWidget(self.video_btn, 0, 2)
         
-        files_layout.addWidget(QLabel("GPX:"), 1, 0)
+        self.gpx_label = QLabel(self.tr("gpx"))
+        files_layout.addWidget(self.gpx_label, 1, 0)
         self.gpx_input = QLineEdit()
         files_layout.addWidget(self.gpx_input, 1, 1)
-        gpx_btn = QPushButton("Seç")
-        gpx_btn.clicked.connect(self.select_gpx)
-        files_layout.addWidget(gpx_btn, 1, 2)
+        self.gpx_btn = QPushButton(self.tr("select"))
+        self.gpx_btn.clicked.connect(self.select_gpx)
+        files_layout.addWidget(self.gpx_btn, 1, 2)
         
-        files_layout.addWidget(QLabel("Çıktı / Output:"), 2, 0)
+        self.output_label = QLabel(self.tr("output"))
+        files_layout.addWidget(self.output_label, 2, 0)
         self.output_input = QLineEdit()
-        self.output_input.setPlaceholderText("vlog_YYYYMMDD_HHMMSS.mp4")
+        self.output_input.setPlaceholderText(self.tr("output_placeholder"))
         files_layout.addWidget(self.output_input, 2, 1)
-        output_btn = QPushButton("Seç")
-        output_btn.clicked.connect(self.select_output)
-        files_layout.addWidget(output_btn, 2, 2)
+        self.output_btn = QPushButton(self.tr("select"))
+        self.output_btn.clicked.connect(self.select_output)
+        files_layout.addWidget(self.output_btn, 2, 2)
         
         files_group.setLayout(files_layout)
         layout.addWidget(files_group)
@@ -331,14 +375,20 @@ class VeloMetricsGUI(QMainWindow):
         offset_layout.addWidget(self.offset_sec_spin)
         user_layout.addLayout(offset_layout, 3, 1)
         
-        self.ftp_label = QLabel("FTP (W):")
+        self.ftp_label = QLabel(self.tr("ftp"))
         user_layout.addWidget(self.ftp_label, 4, 0)
         self.ftp_spin = QSpinBox()
         self.ftp_spin.setRange(0, 500)
         self.ftp_spin.setValue(0)
-        self.ftp_spin.setSpecialValueText("Yok / None")
+        self.ftp_spin.setSpecialValueText(self.tr("select_files") if self.current_lang == 'TR' else "None")
         self.ftp_spin.setSuffix(" W")
         user_layout.addWidget(self.ftp_spin, 4, 1)
+        
+        self.gender_label = QLabel(self.tr("gender"))
+        user_layout.addWidget(self.gender_label, 5, 0)
+        self.gender_combo = QComboBox()
+        self.gender_combo.addItems([self.tr("male"), self.tr("female")])
+        user_layout.addWidget(self.gender_combo, 5, 1)
         
         user_group.setLayout(user_layout)
         layout.addWidget(user_group)
@@ -347,7 +397,8 @@ class VeloMetricsGUI(QMainWindow):
         theme_group = QGroupBox("🎨 " + self.tr("theme"))
         theme_layout = QHBoxLayout()
         
-        theme_layout.addWidget(QLabel("Tema:"))
+        self.theme_label = QLabel(self.tr("theme_label"))
+        theme_layout.addWidget(self.theme_label)
         self.theme_combo = QComboBox()
         self.theme_combo.addItems(['classic', 'minimal', 'neon', 'retro', 'sport', 'performance'])
         self.theme_combo.currentTextChanged.connect(self.update_preview)
@@ -366,10 +417,12 @@ class VeloMetricsGUI(QMainWindow):
             ('altitude', self.tr('altitude')),
             ('distance', self.tr('distance')),
             ('heart_rate', self.tr('heart_rate')),
+            ('temperature', 'Temp'),
             ('speed', self.tr('speed')),
             ('gradient', self.tr('gradient')),
             ('cadence', self.tr('cadence')),
             ('power', self.tr('power')),
+            ('date_time', 'Date/Time'),
             ('elevation_profile', self.tr('elevation_profile')),
             ('route_map', self.tr('route_map')),
             ('progress_bar', self.tr('progress_bar'))
@@ -389,18 +442,24 @@ class VeloMetricsGUI(QMainWindow):
         render_group = QGroupBox("⚙️ " + self.tr("render_settings"))
         render_layout = QGridLayout()
         
-        self.demo_check = QCheckBox("Demo Modu / Demo Mode")
+        self.demo_check = QCheckBox(self.tr("demo_mode"))
         self.demo_check.setChecked(True)
         self.demo_check.stateChanged.connect(self.toggle_demo_mode)
         render_layout.addWidget(self.demo_check, 0, 0, 1, 2)
         
-        render_layout.addWidget(QLabel("Demo Süre (sn):"), 1, 0)
+        self.summary_check = QCheckBox(self.tr("summary"))
+        self.summary_check.setChecked(True)
+        render_layout.addWidget(self.summary_check, 1, 0, 1, 2)
+        
+        self.demo_duration_label = QLabel(self.tr("demo_duration"))
+        render_layout.addWidget(self.demo_duration_label, 2, 0)
         self.demo_duration_spin = QSpinBox()
         self.demo_duration_spin.setRange(5, 300)
         self.demo_duration_spin.setValue(30)
-        render_layout.addWidget(self.demo_duration_spin, 1, 1)
+        render_layout.addWidget(self.demo_duration_spin, 2, 1)
         
-        render_layout.addWidget(QLabel("Başlangıç (dk:sn):"), 2, 0)
+        self.start_time_label = QLabel(self.tr("start_time"))
+        render_layout.addWidget(self.start_time_label, 3, 0)
         start_layout = QHBoxLayout()
         self.start_min_spin = QSpinBox()
         self.start_min_spin.setRange(0, 999)
@@ -412,9 +471,10 @@ class VeloMetricsGUI(QMainWindow):
         self.start_sec_spin.setValue(0)
         self.start_sec_spin.setSuffix(" sn")
         start_layout.addWidget(self.start_sec_spin)
-        render_layout.addLayout(start_layout, 2, 1)
+        render_layout.addLayout(start_layout, 3, 1)
         
-        render_layout.addWidget(QLabel("Bitiş (dk:sn):"), 3, 0)
+        self.end_time_label = QLabel(self.tr("end_time"))
+        render_layout.addWidget(self.end_time_label, 4, 0)
         end_layout = QHBoxLayout()
         self.end_min_spin = QSpinBox()
         self.end_min_spin.setRange(0, 999)
@@ -428,7 +488,7 @@ class VeloMetricsGUI(QMainWindow):
         self.end_sec_spin.setSuffix(" sn")
         self.end_sec_spin.setEnabled(False)
         end_layout.addWidget(self.end_sec_spin)
-        render_layout.addLayout(end_layout, 3, 1)
+        render_layout.addLayout(end_layout, 4, 1)
         
         render_group.setLayout(render_layout)
         layout.addWidget(render_group)
@@ -438,11 +498,13 @@ class VeloMetricsGUI(QMainWindow):
         file, _ = QFileDialog.getOpenFileName(self, "Video Seç", "", "Video Files (*.mp4 *.mov *.avi)")
         if file:
             self.video_input.setText(file)
+            self.save_settings()
     
     def select_gpx(self):
         file, _ = QFileDialog.getOpenFileName(self, "GPX Seç", "", "GPX Files (*.gpx)")
         if file:
             self.gpx_input.setText(file)
+            self.save_settings()
     
     def select_output(self):
         file, _ = QFileDialog.getSaveFileName(self, "Çıktı Dosyası", "", "Video Files (*.mp4)")
@@ -450,6 +512,7 @@ class VeloMetricsGUI(QMainWindow):
             if not file.endswith('.mp4'):
                 file += '.mp4'
             self.output_input.setText(file)
+            self.save_settings()
     
     def toggle_demo_mode(self):
         is_demo = self.demo_check.isChecked()
@@ -493,25 +556,31 @@ class VeloMetricsGUI(QMainWindow):
             padding = 15
             gap = 10
             
-            # LEFT COLUMN (altitude, distance, gradient)
+            # LEFT COLUMN (altitude, distance, gradient, temperature)
             x_left = padding
             y_top = padding + 40
             y_pos = y_top
+            
+            is_imperial = self.units_combo.currentText() == 'Imperial'
             
             if self.widget_checks.get('altitude', None) and self.widget_checks['altitude'].isChecked():
                 if config.PANEL_BG_ENABLED:
                     draw_concave_rect_fast(bg, x_left, y_pos, w_width, w_height, 8, config.OPACITY.get('panel', 0.7))
                 draw_mountain_icon(bg, x_left + 20, y_pos + 25, 12, color)
-                cv2.putText(bg, "850", (x_left + 45, y_pos + 30), cv2.FONT_HERSHEY_DUPLEX, 0.8, color, 2)
-                cv2.putText(bg, "m", (x_left + 95, y_pos + 30), cv2.FONT_HERSHEY_SIMPLEX, 0.4, color, 1)
+                alt_val = "2789" if is_imperial else "850"
+                alt_unit = "ft" if is_imperial else "m"
+                cv2.putText(bg, alt_val, (x_left + 45, y_pos + 30), cv2.FONT_HERSHEY_DUPLEX, 0.8, color, 2)
+                cv2.putText(bg, alt_unit, (x_left + 95, y_pos + 30), cv2.FONT_HERSHEY_SIMPLEX, 0.4, color, 1)
                 y_pos += w_height + gap
             
             if self.widget_checks.get('distance', None) and self.widget_checks['distance'].isChecked():
                 if config.PANEL_BG_ENABLED:
                     draw_concave_rect_fast(bg, x_left, y_pos, w_width, w_height, 8, config.OPACITY.get('panel', 0.7))
                 draw_route_icon(bg, x_left + 20, y_pos + 25, 12, color)
-                cv2.putText(bg, "12.5", (x_left + 45, y_pos + 30), cv2.FONT_HERSHEY_DUPLEX, 0.8, color, 2)
-                cv2.putText(bg, "km", (x_left + 95, y_pos + 30), cv2.FONT_HERSHEY_SIMPLEX, 0.4, color, 1)
+                dist_val = "7.8" if is_imperial else "12.5"
+                dist_unit = "mi" if is_imperial else "km"
+                cv2.putText(bg, dist_val, (x_left + 45, y_pos + 30), cv2.FONT_HERSHEY_DUPLEX, 0.8, color, 2)
+                cv2.putText(bg, dist_unit, (x_left + 95, y_pos + 30), cv2.FONT_HERSHEY_SIMPLEX, 0.4, color, 1)
                 y_pos += w_height + gap
             
             if self.widget_checks.get('gradient', None) and self.widget_checks['gradient'].isChecked():
@@ -520,6 +589,19 @@ class VeloMetricsGUI(QMainWindow):
                 draw_gradient_icon(bg, x_left + 20, y_pos + 25, 12, color, 5.5)
                 cv2.putText(bg, "5.5", (x_left + 45, y_pos + 30), cv2.FONT_HERSHEY_DUPLEX, 0.8, color, 2)
                 cv2.putText(bg, "%", (x_left + 95, y_pos + 30), cv2.FONT_HERSHEY_SIMPLEX, 0.4, color, 1)
+                y_pos += w_height + gap
+            
+            if self.widget_checks.get('temperature', None) and self.widget_checks['temperature'].isChecked():
+                if config.PANEL_BG_ENABLED:
+                    draw_concave_rect_fast(bg, x_left, y_pos, w_width, w_height, 8, config.OPACITY.get('panel', 0.7))
+                from utils import draw_temperature_icon
+                temp_color = config.COLORS.get('temperature', config.COLORS.get('accent', (0, 255, 255)))
+                draw_temperature_icon(bg, x_left + 20, y_pos + 25, 12, temp_color)
+                temp_val = "64" if is_imperial else "18"
+                temp_unit = "F" if is_imperial else "C"
+                cv2.putText(bg, temp_val, (x_left + 45, y_pos + 30), cv2.FONT_HERSHEY_DUPLEX, 0.8, color, 2)
+                cv2.circle(bg, (x_left + 83, y_pos + 22), 2, color, 1, cv2.LINE_AA)
+                cv2.putText(bg, temp_unit, (x_left + 90, y_pos + 30), cv2.FONT_HERSHEY_SIMPLEX, 0.4, color, 1)
             
             # RIGHT COLUMN (speed, heart_rate, power, cadence)
             x_right = 600 - padding - w_width
@@ -528,9 +610,12 @@ class VeloMetricsGUI(QMainWindow):
             if self.widget_checks.get('speed', None) and self.widget_checks['speed'].isChecked():
                 if config.PANEL_BG_ENABLED:
                     draw_concave_rect_fast(bg, x_right, y_pos, w_width, w_height, 8, config.OPACITY.get('panel', 0.7))
-                draw_speed_icon(bg, x_right + 20, y_pos + 25, 12, color, 35.5)
-                cv2.putText(bg, "35.5", (x_right + 45, y_pos + 30), cv2.FONT_HERSHEY_DUPLEX, 0.8, color, 2)
-                cv2.putText(bg, "km/h", (x_right + 90, y_pos + 30), cv2.FONT_HERSHEY_SIMPLEX, 0.4, color, 1)
+                speed_val_num = 22.1 if is_imperial else 35.5
+                draw_speed_icon(bg, x_right + 20, y_pos + 25, 12, color, speed_val_num)
+                speed_val = "22.1" if is_imperial else "35.5"
+                speed_unit = "mph" if is_imperial else "km/h"
+                cv2.putText(bg, speed_val, (x_right + 45, y_pos + 30), cv2.FONT_HERSHEY_DUPLEX, 0.8, color, 2)
+                cv2.putText(bg, speed_unit, (x_right + 85, y_pos + 30), cv2.FONT_HERSHEY_SIMPLEX, 0.4, color, 1)
                 y_pos += w_height + gap
             
             if self.widget_checks.get('heart_rate', None) and self.widget_checks['heart_rate'].isChecked():
@@ -610,9 +695,12 @@ class VeloMetricsGUI(QMainWindow):
     
     
     def change_language(self, lang):
-        self.current_lang = lang
-        self.update_ui_texts()
-        self.update_preview()
+        try:
+            self.current_lang = lang
+            self.update_ui_texts()
+            self.update_preview()
+        except Exception as e:
+            print(f"Error changing language: {e}")
     
     def tr(self, key, **kwargs):
         return get_text(key, self.current_lang, **kwargs)
@@ -640,55 +728,83 @@ class VeloMetricsGUI(QMainWindow):
 
     
     def update_ui_texts(self):
-        self.setWindowTitle(self.tr('window_title'))
-        
-        for i in range(self.centralWidget().layout().itemAt(0).widget().layout().count()):
-            item = self.centralWidget().layout().itemAt(0).widget().layout().itemAt(i)
-            if item and item.widget():
-                widget = item.widget()
-                if isinstance(widget, QGroupBox):
-                    title = widget.title()
-                    if 'files' in title or '📁' in title:
-                        widget.setTitle('📁 ' + self.tr('files'))
-                    elif 'user_settings' in title or '👤' in title:
-                        widget.setTitle('👤 ' + self.tr('user_settings'))
-                    elif 'theme' in title or '🎨' in title:
-                        widget.setTitle('🎨 ' + self.tr('theme'))
-                    elif 'widgets' in title or '🎛️' in title:
-                        widget.setTitle('🎛️ ' + self.tr('widgets'))
-                    elif 'render_settings' in title or '⚙️' in title:
-                        widget.setTitle('⚙️ ' + self.tr('render_settings'))
-                    elif 'progress' in title or '📊' in title:
-                        widget.setTitle('📊 ' + self.tr('progress'))
-                    elif 'language' in title or '🌐' in title:
-                        widget.setTitle('🌐 ' + self.tr('language'))
-        
-        for i in range(self.centralWidget().layout().itemAt(1).widget().layout().count()):
-            item = self.centralWidget().layout().itemAt(1).widget().layout().itemAt(i)
-            if item and item.widget():
-                widget = item.widget()
-                if isinstance(widget, QGroupBox) and '🖼️' in widget.title():
-                    widget.setTitle('🖼️ ' + self.tr('preview'))
-        
-        self.start_btn.setText('▶ ' + self.tr('start'))
-        self.pause_btn.setText('⏸ ' + self.tr('pause'))
-        self.stop_btn.setText('⏹ ' + self.tr('stop'))
-        self.demo_check.setText(self.tr('demo_mode'))
-        
-        self.offset_min_spin.setSuffix(" " + self.tr("min"))
-        self.offset_sec_spin.setSuffix(" " + self.tr("sec"))
-        self.start_min_spin.setSuffix(" " + self.tr("min"))
-        self.start_sec_spin.setSuffix(" " + self.tr("sec"))
-        self.end_min_spin.setSuffix(" " + self.tr("min"))
-        self.end_sec_spin.setSuffix(" " + self.tr("sec"))
-        
-        if 'Ready' in self.status_label.text() or 'Hazır' in self.status_label.text():
-            self.status_label.setText(self.tr('ready'))
+        try:
+            self.setWindowTitle(self.tr('window_title'))
+            
+            # Update file labels
+            if hasattr(self, 'video_label') and self.video_label:
+                self.video_label.setText(self.tr('video'))
+            if hasattr(self, 'gpx_label') and self.gpx_label:
+                self.gpx_label.setText(self.tr('gpx'))
+            if hasattr(self, 'output_label') and self.output_label:
+                self.output_label.setText(self.tr('output'))
+            if hasattr(self, 'video_btn') and self.video_btn:
+                self.video_btn.setText(self.tr('select'))
+            if hasattr(self, 'gpx_btn') and self.gpx_btn:
+                self.gpx_btn.setText(self.tr('select'))
+            if hasattr(self, 'output_btn') and self.output_btn:
+                self.output_btn.setText(self.tr('select'))
+            
+            # Update user settings labels
+            if hasattr(self, 'ftp_label') and self.ftp_label:
+                self.ftp_label.setText(self.tr('ftp'))
+            if hasattr(self, 'gender_label') and self.gender_label:
+                self.gender_label.setText(self.tr('gender'))
+            if hasattr(self, 'gender_combo') and self.gender_combo:
+                current = self.gender_combo.currentIndex()
+                self.gender_combo.clear()
+                self.gender_combo.addItems([self.tr('male'), self.tr('female')])
+                self.gender_combo.setCurrentIndex(current)
+            
+            # Update theme label
+            if hasattr(self, 'theme_label') and self.theme_label:
+                self.theme_label.setText(self.tr('theme_label'))
+            
+            # Update render settings
+            if hasattr(self, 'demo_duration_label') and self.demo_duration_label:
+                self.demo_duration_label.setText(self.tr('demo_duration'))
+            if hasattr(self, 'start_time_label') and self.start_time_label:
+                self.start_time_label.setText(self.tr('start_time'))
+            if hasattr(self, 'end_time_label') and self.end_time_label:
+                self.end_time_label.setText(self.tr('end_time'))
+            
+            # Update buttons
+            if hasattr(self, 'start_btn') and self.start_btn:
+                self.start_btn.setText('▶ ' + self.tr('start'))
+            if hasattr(self, 'pause_btn') and self.pause_btn:
+                self.pause_btn.setText('⏸ ' + self.tr('pause'))
+            if hasattr(self, 'stop_btn') and self.stop_btn:
+                self.stop_btn.setText('⏹ ' + self.tr('stop'))
+            if hasattr(self, 'demo_check') and self.demo_check:
+                self.demo_check.setText(self.tr('demo_mode'))
+            if hasattr(self, 'summary_check') and self.summary_check:
+                self.summary_check.setText(self.tr('summary'))
+            
+            # Update spinbox suffixes
+            if hasattr(self, 'offset_min_spin') and self.offset_min_spin:
+                self.offset_min_spin.setSuffix(" " + self.tr("min"))
+            if hasattr(self, 'offset_sec_spin') and self.offset_sec_spin:
+                self.offset_sec_spin.setSuffix(" " + self.tr("sec"))
+            if hasattr(self, 'start_min_spin') and self.start_min_spin:
+                self.start_min_spin.setSuffix(" " + self.tr("min"))
+            if hasattr(self, 'start_sec_spin') and self.start_sec_spin:
+                self.start_sec_spin.setSuffix(" " + self.tr("sec"))
+            if hasattr(self, 'end_min_spin') and self.end_min_spin:
+                self.end_min_spin.setSuffix(" " + self.tr("min"))
+            if hasattr(self, 'end_sec_spin') and self.end_sec_spin:
+                self.end_sec_spin.setSuffix(" " + self.tr("sec"))
+            
+            # Update status
+            if hasattr(self, 'status_label') and self.status_label:
+                if 'Ready' in self.status_label.text() or 'Hazır' in self.status_label.text():
+                    self.status_label.setText(self.tr('ready'))
+        except Exception as e:
+            print(f"Error updating UI texts: {e}")
 
 
     def start_render(self):
         if not self.video_input.text() or not self.gpx_input.text():
-            self.status_label.setText("❌ Video ve GPX dosyası seçin!")
+            self.status_label.setText("❌ " + self.tr("select_files"))
             return
         
         # Calculate time offset in seconds
@@ -712,6 +828,8 @@ class VeloMetricsGUI(QMainWindow):
             'rider_weight': self.weight_spin.value() / 2.20462 if self.units_combo.currentText() == 'Imperial' else self.weight_spin.value(),
             'bike_weight': self.bike_spin.value() / 2.20462 if self.units_combo.currentText() == 'Imperial' else self.bike_spin.value(),
             'ftp': self.ftp_spin.value() if self.ftp_spin.value() > 0 else None,
+            'gender': 'male' if 'Male' in self.gender_combo.currentText() else 'female',
+            'show_summary': self.summary_check.isChecked(),
             'demo_mode': self.demo_check.isChecked(),
             'demo_duration': self.demo_duration_spin.value(),
             'start_time': start_time,
@@ -729,43 +847,68 @@ class VeloMetricsGUI(QMainWindow):
         self.start_btn.setEnabled(False)
         self.pause_btn.setEnabled(True)
         self.stop_btn.setEnabled(True)
-        self.status_label.setText("⚙️ Render başladı...")
+        self.status_label.setText("⚙️ " + self.tr("rendering").format(percent=0, fps=0))
     
     def pause_render(self):
         if self.render_thread:
             if self.render_thread.paused:
                 self.render_thread.resume()
-                self.pause_btn.setText("⏸ Duraklat / Pause")
-                self.status_label.setText("⚙️ Render devam ediyor...")
+                self.pause_btn.setText("⏸ " + self.tr("pause"))
+                self.status_label.setText("⚙️ " + self.tr("rendering").format(percent=0, fps=0))
             else:
                 self.render_thread.pause()
-                self.pause_btn.setText("▶ Devam / Resume")
-                self.status_label.setText("⏸ Duraklatıldı...")
+                self.pause_btn.setText("▶ " + self.tr("resume"))
+                self.status_label.setText("⏸ " + self.tr("paused"))
     
     def stop_render(self):
         if self.render_thread:
             self.render_thread.stop()
-            self.status_label.setText("⏹ Durduruldu...")
+            self.status_label.setText("⏹ " + self.tr("stopped"))
             self.reset_buttons()
     
     def update_progress(self, percent, fps):
         self.progress_bar.setValue(percent)
-        self.status_label.setText(f"⚙️ Render: {percent}% | Hız: {fps:.1f} fps")
+        self.status_label.setText("⚙️ " + self.tr("rendering").format(percent=percent, fps=fps))
     
     def render_finished(self, output_file):
-        self.status_label.setText(f"✅ Tamamlandı! Dosya: {output_file}")
+        self.status_label.setText("✅ " + self.tr("completed").format(file=output_file))
         self.progress_bar.setValue(100)
         self.reset_buttons()
     
     def render_error(self, error_msg):
-        self.status_label.setText(f"❌ Hata: {error_msg}")
+        self.status_label.setText("❌ " + self.tr("error").format(msg=error_msg))
         self.reset_buttons()
     
     def reset_buttons(self):
         self.start_btn.setEnabled(True)
         self.pause_btn.setEnabled(False)
-        self.pause_btn.setText("⏸ Duraklat / Pause")
+        self.pause_btn.setText("⏸ " + self.tr("pause"))
         self.stop_btn.setEnabled(False)
+    
+    def save_settings(self):
+        """Save last used files to settings file"""
+        try:
+            settings = {
+                'video_file': self.video_input.text(),
+                'gpx_file': self.gpx_input.text(),
+                'output_file': self.output_input.text(),
+            }
+            with open(self.settings_file, 'w') as f:
+                json.dump(settings, f)
+        except Exception as e:
+            print(f"Failed to save settings: {e}")
+    
+    def load_settings(self):
+        """Load last used files from settings file"""
+        try:
+            if self.settings_file.exists():
+                with open(self.settings_file, 'r') as f:
+                    settings = json.load(f)
+                    self.video_input.setText(settings.get('video_file', ''))
+                    self.gpx_input.setText(settings.get('gpx_file', ''))
+                    self.output_input.setText(settings.get('output_file', ''))
+        except Exception as e:
+            print(f"Failed to load settings: {e}")
 
 if __name__ == '__main__':
     if not MODULES_AVAILABLE:

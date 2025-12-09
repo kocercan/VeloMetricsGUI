@@ -57,6 +57,11 @@ TRANSLATIONS = {
         'units': 'Units:',
         'metric': 'Metric (km, kg)',
         'imperial': 'Imperial (mi, lb)',
+        'gender': 'Gender:',
+        'male': 'Male',
+        'female': 'Female',
+        'summary': 'Workout Summary',
+        'ftp': 'FTP (W):',
     },
     'TR': {
         'window_title': 'VeloMetrics - Video İşleyici',
@@ -114,12 +119,22 @@ TRANSLATIONS = {
         'units': 'Birimler:',
         'metric': 'Metrik (km, kg)',
         'imperial': 'Imperial (mi, lb)',
+        'gender': 'Cinsiyet:',
+        'male': 'Erkek',
+        'female': 'Kadın',
+        'summary': 'Antrenman Özeti',
+        'ftp': 'FTP (W):',
     }
 }
 
 def get_text(key, lang='EN', **kwargs):
     """Get translated text"""
-    text = TRANSLATIONS.get(lang, TRANSLATIONS['EN']).get(key, key)
-    if kwargs:
-        return text.format(**kwargs)
-    return text
+    try:
+        text = TRANSLATIONS.get(lang, TRANSLATIONS['EN']).get(key, key)
+        if kwargs:
+            return text.format(**kwargs)
+        return text
+    except Exception:
+        return key
+
+

@@ -21,7 +21,8 @@ from utils import (
     draw_concave_rect_fast, draw_mountain_icon, draw_route_icon,
     draw_speed_icon, draw_gradient_icon, draw_heart_icon,
     draw_cadence_icon, draw_time_icon, draw_elevation_icon,
-    draw_compass_icon, draw_cyclist_arrow, get_gradient_color
+    draw_compass_icon, draw_cyclist_arrow, get_gradient_color,
+    draw_temperature_icon
 )
 from data_handler import get_hr_zone
 
@@ -32,7 +33,14 @@ def format_value(value, unit_type):
     
     factor = UNIT_CONVERSIONS[UNIT_SYSTEM][unit_type]
     unit = UNIT_LABELS[UNIT_SYSTEM][unit_type]
-    converted_value = value * factor
+    
+    # Handle temperature conversion (function vs scalar)
+    if unit_type == 'temperature' and callable(factor):
+        converted_value = factor(value)
+        if converted_value is None:
+            return "--", unit
+    else:
+        converted_value = value * factor
     
     # Format based on unit type
     if unit_type == 'distance':
@@ -43,6 +51,9 @@ def format_value(value, unit_type):
         return f"{converted_value:.1f}", unit
     elif unit_type == 'gradient':
         return f"{converted_value:.1f}", unit
+    elif unit_type == 'temperature':
+        # Return value without unit, we'll draw degree symbol separately
+        return f"{int(converted_value)}", ""
     else:
         return f"{converted_value:.1f}", unit
 
@@ -178,7 +189,27 @@ def draw_panel_v2(img, x, y, w, h, title, value, unit_type, icon_func, icon_colo
     (vw, vh), _ = cv2.getTextSize(val_str, _resolve_face(FONT_CONFIG.get('font_face_value')), 
                                   FONT_CONFIG['value_size'], 
                                   max(1, int(round(FONT_CONFIG['value_thickness']))))
-    draw_text(img, unit, (text_x + vw + max(4, int(h * 0.03)), value_y), FONT_CONFIG.get('font_face_unit'), unit_size_local, title_color_local if title_color_local == COLORS['text_main'] else COLORS['text_sub'], unit_thickness_local, line_type=cv2.LINE_AA)
+    
+    # Special handling for temperature - draw degree symbol as circle
+    if unit_type == 'temperature':
+        unit_x = text_x + vw + max(4, int(h * 0.03))
+        # Draw small circle for degree symbol
+        degree_radius = max(2, int(h * 0.04))
+        degree_y = value_y - int(vh * 0.7)
+        cv2.circle(img, (unit_x + degree_radius, degree_y), degree_radius, 
+                  title_color_local if title_color_local == COLORS['text_main'] else COLORS['text_sub'], 
+                  max(1, int(unit_thickness_local)), cv2.LINE_AA)
+        # Draw C or F after degree symbol
+        temp_unit = UNIT_LABELS[UNIT_SYSTEM][unit_type]
+        draw_text(img, temp_unit, (unit_x + degree_radius * 3, value_y), 
+                 FONT_CONFIG.get('font_face_unit'), unit_size_local, 
+                 title_color_local if title_color_local == COLORS['text_main'] else COLORS['text_sub'], 
+                 unit_thickness_local, line_type=cv2.LINE_AA)
+    else:
+        draw_text(img, unit, (text_x + vw + max(4, int(h * 0.03)), value_y), 
+                 FONT_CONFIG.get('font_face_unit'), unit_size_local, 
+                 title_color_local if title_color_local == COLORS['text_main'] else COLORS['text_sub'], 
+                 unit_thickness_local, line_type=cv2.LINE_AA)
 
 
 # ================================================================
@@ -455,6 +486,10 @@ def draw_pro_map(img, data, x, y, size, points_list):
     ny = int(compass_y - math.cos(n_angle) * 8)
     cv2.line(img, (compass_x, compass_y), (nx, ny), (100, 100, 255), 2, cv2.LINE_AA)
     draw_text(img, "N", (nx - 4, ny - 3), FONT_CONFIG.get('font_face_small'), FONT_CONFIG['small_size'], (100, 100, 255), FONT_CONFIG['small_thickness'], line_type=cv2.LINE_AA)
+    
+    # Progress percentage (bottom center of map)
+    progress_str = f"{data['progress']:.1f}%"
+    draw_text(img, progress_str, (x + size//2 - 20, y + size - 8), FONT_CONFIG.get('font_face_title'), FONT_CONFIG['title_size'], COLORS['accent'], FONT_CONFIG['title_thickness'], line_type=cv2.LINE_AA)
 
 
 # ================================================================
@@ -587,9 +622,9 @@ def draw_elevation_profile(img, data, x, y, w, h, points_list):
     draw_text(img, f"{max_val}{unit}", (x + w - 40, graph_y + 12), FONT_CONFIG.get('font_face_small'), FONT_CONFIG['small_size'], COLORS['text_sub'], FONT_CONFIG['small_thickness'], line_type=cv2.LINE_AA)
     draw_text(img, f"{min_val}{unit}", (x + w - 40, graph_y + graph_h - 2), FONT_CONFIG.get('font_face_small'), FONT_CONFIG['small_size'], COLORS['text_sub'], FONT_CONFIG['small_thickness'], line_type=cv2.LINE_AA)
     
-    # İlerleme yüzdesi
-    progress_str = f"{data['progress']:.1f}%"
-    draw_text(img, progress_str, (x + w//2 - 20, y + h - 8), FONT_CONFIG.get('font_face_title'), FONT_CONFIG['title_size'], COLORS['accent'], FONT_CONFIG['title_thickness'], line_type=cv2.LINE_AA)
+    # Eğim yüzdesi (gradient)
+    grade_str = f"{data['grade']:.1f}%"
+    draw_text(img, grade_str, (x + w//2 - 20, y + h - 8), FONT_CONFIG.get('font_face_title'), FONT_CONFIG['title_size'], COLORS['accent'], FONT_CONFIG['title_thickness'], line_type=cv2.LINE_AA)
 
 
 # ================================================================

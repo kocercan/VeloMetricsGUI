@@ -34,13 +34,14 @@ from config import (
     WIDGET_WIDTH_RATIO, WIDGET_HEIGHT_RATIO, WIDGET_MIN_WIDTH, WIDGET_MIN_HEIGHT,
     BOX_SIZE_RATIO, BOX_SIZE_MIN, PADDING_RATIO, PADDING_MIN, GAP_RATIO, GAP_MIN,
     PROGRESS_BAR_WIDTH_RATIO, PROGRESS_BAR_HEIGHT,
-    QUALITY_CONFIG, HUD_CONFIG
+    QUALITY_CONFIG, HUD_CONFIG, RIDER_WEIGHT_KG
 )
 from data_handler import DataHandler, get_hr_zone
 from utils import clear_gradient_cache, draw_power_icon
 from hud_layout import render_unified_hud
 from config import COLORS, WIDGETS_ENABLED
 from widgets import draw_panel_v2
+from summary import draw_summary_screen
 
 
 # ================================================================
@@ -176,8 +177,17 @@ def render_video(clip, data_handler, output_file):
     # Cache for HUD rendering to allow lower update rates (improves perf)
     hud_cache = {'t': -9999.0, 'bgr': None, 'alpha': None}
 
+    # Generate summary screen (always enabled in CLI)
+    summary_duration = 10  # 10 saniye özet
+    summary_screen = draw_summary_screen(W, H, data_handler, duration, RIDER_WEIGHT_KG, 'male')
+    
     # make_frame must return an RGB image (H, W, 3) as float [0..255] or uint8
     def make_frame(t_sec):
+        # Son 10 saniye özet ekranı göster
+        if t_sec >= duration:
+            out_rgb = cv2.cvtColor(summary_screen, cv2.COLOR_BGR2RGB)
+            return out_rgb
+        
         # Map local timeline t_sec to source clip time if demo start offset is used
         src_t = t_sec + start_offset if DEMO_MODU else t_sec
 
@@ -224,8 +234,8 @@ def render_video(clip, data_handler, output_file):
         out_rgb = cv2.cvtColor(composed, cv2.COLOR_BGR2RGB)
         return out_rgb
 
-    # Create a MoviePy VideoClip from our frame function
-    video_clip_out = VideoClip(make_frame, duration=duration)
+    # Create a MoviePy VideoClip from our frame function (add 10s for summary)
+    video_clip_out = VideoClip(make_frame, duration=duration + summary_duration)
 
     # Write the file using H.264 (requires ffmpeg). Disable audio to avoid ffmpeg audio issues.
     written_path = None

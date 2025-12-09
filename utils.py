@@ -268,7 +268,7 @@ def draw_time_icon(img, cx, cy, size, color):
     cv2.circle(img, (cx, cy), s, color, 2, cv2.LINE_AA)
     # Saat iğneleri
     cv2.line(img, (cx, cy), (cx, cy - s + 3), color, 2, cv2.LINE_AA)
-    cv2.line(img, (cx, cy), (cx + s//2, cy + 2), color, 2, cv2.LINE_AA)
+    cv2.line(img, (cx, cy), (cx + s//2, cy + 2), color, 1, cv2.LINE_AA)
 
 
 def draw_elevation_icon(img, cx, cy, size, color):
@@ -356,6 +356,23 @@ def draw_compass_icon(img, cx, cy, size, color):
     cv2.line(img, (cx, cy), (cx, cy + s - 2), color, 1, cv2.LINE_AA)
 
 
+def draw_temperature_icon(img, cx, cy, size, color):
+    """
+    Sıcaklık simgesi çiz (termometre).
+    """
+    s = size
+    # Termometre gövdesi (dikey çizgi)
+    cv2.line(img, (cx, cy - s), (cx, cy + s//2), color, 2, cv2.LINE_AA)
+    # Termometre ampulü (alt kısım)
+    cv2.circle(img, (cx, cy + s//2), s//3, color, -1, cv2.LINE_AA)
+    # Termometre üstü (yuvarlak)
+    cv2.circle(img, (cx, cy - s), 2, color, -1, cv2.LINE_AA)
+    # Sıcaklık çizgileri (sağda)
+    for i in range(3):
+        y_pos = cy - s + (i + 1) * s // 2
+        cv2.line(img, (cx + 2, y_pos), (cx + s//3, y_pos), color, 1, cv2.LINE_AA)
+
+
 # ================================================================
 #  HARITA VE NAVİGASYON
 #  ================================================================
@@ -439,3 +456,4 @@ def get_gradient_color(grade):
 
 if __name__ == "__main__":
     print("✅ Utils module loaded")
+    print("   • draw_temperature_icon()")

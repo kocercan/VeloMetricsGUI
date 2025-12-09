@@ -156,7 +156,7 @@ def render_unified_hud(frame, data, data_handler, t):
     fast_mode = HUD_CONFIG.get('fast_mode', False)
     curve_enabled = HUD_CONFIG.get('curve_enabled', True) and not fast_mode
 
-    # Left panels (3 widgets)
+    # Left panels (4 widgets max)
     pad_y = pad + vshift_px + top_offset_px
     left_widgets = []
     
@@ -166,8 +166,10 @@ def render_unified_hud(frame, data, data_handler, t):
         left_widgets.append(('distance', data['cum_dist']/1000))
     if WIDGETS_ENABLED.get('gradient'):
         left_widgets.append(('gradient', data['grade']))
+    if WIDGETS_ENABLED.get('temperature') and data_handler.has_data_type('temp'):
+        left_widgets.append(('temperature', data.get('temp')))
     
-    for i, (widget_type, value) in enumerate(left_widgets[:3]):
+    for i, (widget_type, value) in enumerate(left_widgets[:4]):
         widget_y = pad_y + (bh + gap) * i
         
         if widget_type == 'altitude':
@@ -181,6 +183,10 @@ def render_unified_hud(frame, data, data_handler, t):
             grad_color = get_gradient_color(abs(grade_val))
             draw_panel_v2(hud, pad, widget_y, bw, bh, "GRADIENT", grade_val, "gradient",
                           draw_gradient_icon, grad_color)
+        elif widget_type == 'temperature':
+            from utils import draw_temperature_icon
+            draw_panel_v2(hud, pad, widget_y, bw, bh, "TEMP", value, "temperature",
+                          draw_temperature_icon, COLORS.get('temperature', COLORS['accent']))
 
     # Right panels (4 widgets)
     right_widgets = []
@@ -231,6 +237,18 @@ def render_unified_hud(frame, data, data_handler, t):
         from datetime import timedelta
         time_str = str(timedelta(seconds=elapsed_seconds))[2:7]
         draw_progress_bar(hud, bx, by, bar_w, bar_h, data['progress'], time_str)
+    
+    # Date/Time widget (top center)
+    if WIDGETS_ENABLED.get('date_time'):
+        from datetime import datetime
+        now = datetime.now()
+        date_str = now.strftime("%Y-%m-%d")
+        time_str = now.strftime("%H:%M:%S")
+        dt_x = (render_W - 150) // 2
+        dt_y = padding + vshift_px
+        draw_text(hud, f"{date_str} {time_str}", (dt_x, dt_y), 
+                 FONT_CONFIG.get('font_face_title'), FONT_CONFIG['title_size'], 
+                 COLORS['text_main'], FONT_CONFIG['title_thickness'], line_type=cv2.LINE_AA)
 
     # Compute diff mask where HUD painted (scaled)
     diff_mask = np.any(hud != 0, axis=2)

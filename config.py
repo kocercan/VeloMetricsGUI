@@ -88,6 +88,7 @@ WIDGETS_ENABLED = {
     'altitude': True,          # Yükseklik / Altitude
     'distance': True,          # Mesafe / Distance  
     'heart_rate': True,        # Kalp atışı + Zone / Heart rate + Zone
+    'temperature': True,       # Sıcaklık / Temperature
     
     # Sağ paneller / Right panels
     'speed': True,             # Hız / Speed
@@ -96,6 +97,7 @@ WIDGETS_ENABLED = {
     'power': True,             # Güç / Power
     
     # Alt widget'lar / Bottom widgets
+    'date_time': False,        # Tarih/Saat / Date/Time
     'elevation_profile': True, # Eğim grafiği / Elevation chart
     'route_map': True,         # Harita / Map
     'progress_bar': True,      # İlerleme çubuğu / Progress bar
@@ -107,6 +109,46 @@ WIDGETS_ENABLED = {
 📏 Metrik mi Imperial mi? / Metric or Imperial?
 """
 UNIT_SYSTEM = 'metric'  # 'metric' veya 'imperial' / 'metric' or 'imperial'
+
+# Birim dönüştürme çarpanları / Unit conversion factors
+UNIT_CONVERSIONS = {
+    'metric': {
+        'distance': 1.0,      # km
+        'altitude': 1.0,      # m
+        'speed': 1.0,         # km/h
+        'gradient': 1.0,      # %
+        'temperature': 1.0,   # °C
+        'cadence': 1.0,       # rpm
+    },
+    'imperial': {
+        'distance': 0.621371, # mi
+        'altitude': 3.28084,  # ft
+        'speed': 0.621371,    # mph
+        'gradient': 1.0,      # %
+        'temperature': lambda c: c * 9/5 + 32 if c is not None else None,  # °F
+        'cadence': 1.0,       # rpm
+    }
+}
+
+# Birim etiketleri / Unit labels
+UNIT_LABELS = {
+    'metric': {
+        'distance': 'km',
+        'altitude': 'm',
+        'speed': 'km/h',
+        'gradient': '%',
+        'temperature': 'C',
+        'cadence': 'rpm',
+    },
+    'imperial': {
+        'distance': 'mi',
+        'altitude': 'ft',
+        'speed': 'mph',
+        'gradient': '%',
+        'temperature': 'F',
+        'cadence': 'rpm',
+    }
+}
 
 # ==================== 6.1. KULLANICI BİLGİLERİ ====================
 # ==================== 6.1. USER INFORMATION ====================

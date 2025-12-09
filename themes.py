@@ -35,6 +35,7 @@ THEME_CLASSIC = {
         'gradient': (150, 100, 255),        # Mor - eğim / Purple - gradient
         'cadence': (255, 150, 100),         # Turkuaz - kadans / Turquoise - cadence
         'power': (255, 0, 255),             # Magenta - güç / Magenta - power
+        'temperature': (100, 200, 255),     # Açık mavi - sıcaklık / Light blue - temperature
         
         # Harita renkleri / Map colors
         'map_path': (120, 120, 120),        # Gri - geçmiş rota / Gray - past route
@@ -105,6 +106,7 @@ THEME_MINIMAL = {
         'gradient': (255, 255, 255),        # Beyaz / White
         'cadence': (255, 255, 255),         # Beyaz / White
         'power': (255, 255, 255),           # Beyaz / White
+        'temperature': (255, 255, 255),     # Beyaz / White
         
         # Harita renkleri / Map colors
         'map_path': (150, 150, 150),        # Gri rota / Gray route
@@ -175,6 +177,7 @@ THEME_NEON = {
         'gradient': (255, 0, 255),          # Magenta - eğim / Magenta - gradient
         'cadence': (255, 128, 0),           # Turuncu - kadans / Orange - cadence
         'power': (0, 255, 255),             # Sarı - güç / Yellow - power
+        'temperature': (128, 200, 255),     # Açık mavi - sıcaklık / Light blue - temperature
         
         # Harita renkleri / Map colors
         'map_path': (100, 100, 200),        # Mavi rota / Blue route
@@ -245,6 +248,7 @@ THEME_RETRO = {
         'gradient': (255, 100, 100),        # Pembe - eğim / Pink - gradient
         'cadence': (100, 255, 100),         # Yeşil - kadans / Green - cadence
         'power': (0, 200, 255),             # Turuncu - güç / Orange - power
+        'temperature': (200, 150, 255),     # Açık mor - sıcaklık / Light purple - temperature
         
         # Harita renkleri / Map colors
         'map_path': (150, 100, 200),        # Mor rota / Purple route
@@ -315,6 +319,7 @@ THEME_SPORT = {
         'gradient': (0, 150, 255),          # Turuncu - eğim / Orange - gradient
         'cadence': (0, 255, 255),           # Sarı - kadans / Yellow - cadence
         'power': (0, 100, 255),             # Kırmızı-Turuncu - güç / Red-Orange - power
+        'temperature': (100, 200, 255),     # Açık mavi - sıcaklık / Light blue - temperature
         
         # Harita renkleri / Map colors
         'map_path': (100, 100, 100),        # Gri rota / Gray route
@@ -385,6 +390,7 @@ THEME_PERFORMANCE = {
         'gradient': (255, 255, 255),
         'cadence': (255, 255, 255),
         'power': (255, 255, 255),
+        'temperature': (255, 255, 255),
         
         # Basit harita / Simple map
         'map_path': (150, 150, 150),

@@ -375,20 +375,31 @@ class VeloMetricsGUI(QMainWindow):
         offset_layout.addWidget(self.offset_sec_spin)
         user_layout.addLayout(offset_layout, 3, 1)
         
+        # Auto sync row
+        auto_sync_layout = QHBoxLayout()
+        self.auto_sync_check = QCheckBox(self.tr("auto_sync"))
+        self.auto_sync_check.setChecked(False)
+        self.auto_sync_check.stateChanged.connect(self.toggle_auto_sync)
+        auto_sync_layout.addWidget(self.auto_sync_check)
+        self.auto_sync_btn = QPushButton("🔄 " + self.tr("calculate_sync"))
+        self.auto_sync_btn.clicked.connect(self.calculate_auto_sync)
+        auto_sync_layout.addWidget(self.auto_sync_btn)
+        user_layout.addLayout(auto_sync_layout, 4, 0, 1, 2)
+        
         self.ftp_label = QLabel(self.tr("ftp"))
-        user_layout.addWidget(self.ftp_label, 4, 0)
+        user_layout.addWidget(self.ftp_label, 5, 0)
         self.ftp_spin = QSpinBox()
         self.ftp_spin.setRange(0, 500)
         self.ftp_spin.setValue(0)
         self.ftp_spin.setSpecialValueText(self.tr("select_files") if self.current_lang == 'TR' else "None")
         self.ftp_spin.setSuffix(" W")
-        user_layout.addWidget(self.ftp_spin, 4, 1)
+        user_layout.addWidget(self.ftp_spin, 5, 1)
         
         self.gender_label = QLabel(self.tr("gender"))
-        user_layout.addWidget(self.gender_label, 5, 0)
+        user_layout.addWidget(self.gender_label, 6, 0)
         self.gender_combo = QComboBox()
         self.gender_combo.addItems([self.tr("male"), self.tr("female")])
-        user_layout.addWidget(self.gender_combo, 5, 1)
+        user_layout.addWidget(self.gender_combo, 6, 1)
         
         user_group.setLayout(user_layout)
         layout.addWidget(user_group)
@@ -505,6 +516,79 @@ class VeloMetricsGUI(QMainWindow):
         if file:
             self.gpx_input.setText(file)
             self.save_settings()
+    
+    def toggle_auto_sync(self):
+        """Auto sync checkbox değiştiğinde offset spinbox'ları aktif/pasif yap"""
+        is_auto = self.auto_sync_check.isChecked()
+        self.offset_min_spin.setEnabled(not is_auto)
+        self.offset_sec_spin.setEnabled(not is_auto)
+        
+        if is_auto:
+            self.calculate_auto_sync()
+    
+    def calculate_auto_sync(self):
+        """Video ve GPX metadata'sından otomatik offset hesapla"""
+        video_file = self.video_input.text()
+        gpx_file = self.gpx_input.text()
+        
+        if not video_file or not gpx_file:
+            self.status_label.setText("❌ " + self.tr("select_files"))
+            return
+        
+        if not os.path.exists(video_file):
+            self.status_label.setText(f"❌ Video bulunamadı: {video_file}")
+            return
+        
+        if not os.path.exists(gpx_file):
+            self.status_label.setText(f"❌ GPX bulunamadı: {gpx_file}")
+            return
+        
+        try:
+            from time_sync import calculate_auto_offset
+            from data_handler import parse_gpx
+            
+            self.status_label.setText("🔄 Otomatik senkronizasyon hesaplanıyor...")
+            QApplication.processEvents()
+            
+            # GPX parse et
+            print("[AUTO_SYNC] Parsing GPX...")
+            gpx_points = parse_gpx(gpx_file)
+            if not gpx_points:
+                self.status_label.setText("❌ GPX dosyası okunamadı")
+                return
+            
+            # Otomatik offset hesapla
+            print("[AUTO_SYNC] Calculating offset...")
+            auto_offset = calculate_auto_offset(video_file, gpx_points)
+            
+            if auto_offset is None:
+                self.status_label.setText("❌ Otomatik senkronizasyon başarısız - manuel offset kullan")
+                self.auto_sync_check.setChecked(False)
+                return
+            
+            # Offset'i spinbox'lara yaz
+            offset_min = int(auto_offset // 60)
+            offset_sec = int(auto_offset % 60)
+            
+            print(f"[AUTO_SYNC] Setting offset: {offset_min}m {offset_sec}s (total: {auto_offset}s)")
+            self.offset_min_spin.setValue(offset_min)
+            self.offset_sec_spin.setValue(offset_sec)
+            
+            if auto_offset > 0:
+                msg = f"✅ Video GPX'ten {abs(auto_offset)}s ({abs(auto_offset)/60:.1f}dk) sonra başladı"
+            elif auto_offset < 0:
+                msg = f"✅ Video GPX'ten {abs(auto_offset)}s ({abs(auto_offset)/60:.1f}dk) önce başladı"
+            else:
+                msg = "✅ Video ve GPX aynı anda başladı"
+            
+            self.status_label.setText(msg)
+            
+        except Exception as e:
+            import traceback
+            self.status_label.setText(f"❌ Hata: {str(e)}")
+            self.auto_sync_check.setChecked(False)
+            print(f"[AUTO_SYNC ERROR] {e}")
+            print(traceback.format_exc())
     
     def select_output(self):
         file, _ = QFileDialog.getSaveFileName(self, "Çıktı Dosyası", "", "Video Files (*.mp4)")
@@ -807,7 +891,11 @@ class VeloMetricsGUI(QMainWindow):
             self.status_label.setText("❌ " + self.tr("select_files"))
             return
         
-        # Calculate time offset in seconds
+        # Calculate time offset
+        if self.auto_sync_check.isChecked():
+            # Auto sync aktifse, önce hesapla
+            self.calculate_auto_sync()
+        
         time_offset = (self.offset_min_spin.value() * 60) + self.offset_sec_spin.value()
         
         # Calculate start and end times

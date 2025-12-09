@@ -62,6 +62,8 @@ TRANSLATIONS = {
         'female': 'Female',
         'summary': 'Workout Summary',
         'ftp': 'FTP (W):',
+        'auto_sync': 'Auto Sync',
+        'calculate_sync': 'Calculate',
     },
     'TR': {
         'window_title': 'VeloMetrics - Video İşleyici',
@@ -124,6 +126,8 @@ TRANSLATIONS = {
         'female': 'Kadın',
         'summary': 'Antrenman Özeti',
         'ftp': 'FTP (W):',
+        'auto_sync': 'Otomatik Senkronizasyon',
+        'calculate_sync': 'Hesapla',
     }
 }
 

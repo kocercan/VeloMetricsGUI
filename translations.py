@@ -64,6 +64,14 @@ TRANSLATIONS = {
         'ftp': 'FTP (W):',
         'auto_sync': 'Auto Sync',
         'calculate_sync': 'Calculate',
+        'calculating_sync': 'Calculating automatic synchronization...',
+        'sync_failed': 'Automatic synchronization failed - use manual offset',
+        'sync_success_after': 'Video starts {seconds}s ({minutes:.1f}min) after GPS',
+        'sync_success_before': 'Video starts {seconds}s ({minutes:.1f}min) before GPS',
+        'sync_success_same': 'Video and GPS start at the same time',
+        'sync_error': 'Error: {error}',
+        'video_not_found': 'Video not found: {file}',
+        'gpx_not_found': 'GPX not found: {file}',
     },
     'TR': {
         'window_title': 'VeloMetrics - Video İşleyici',
@@ -128,6 +136,14 @@ TRANSLATIONS = {
         'ftp': 'FTP (W):',
         'auto_sync': 'Otomatik Senkronizasyon',
         'calculate_sync': 'Hesapla',
+        'calculating_sync': 'Otomatik senkronizasyon hesaplanıyor...',
+        'sync_failed': 'Otomatik senkronizasyon başarısız - manuel offset kullan',
+        'sync_success_after': 'Video GPS\'ten {seconds}s ({minutes:.1f}dk) sonra başladı',
+        'sync_success_before': 'Video GPS\'ten {seconds}s ({minutes:.1f}dk) önce başladı',
+        'sync_success_same': 'Video ve GPS aynı anda başladı',
+        'sync_error': 'Hata: {error}',
+        'video_not_found': 'Video bulunamadı: {file}',
+        'gpx_not_found': 'GPX bulunamadı: {file}',
     }
 }
 

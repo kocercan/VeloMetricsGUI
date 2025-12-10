@@ -375,16 +375,10 @@ class VeloMetricsGUI(QMainWindow):
         offset_layout.addWidget(self.offset_sec_spin)
         user_layout.addLayout(offset_layout, 3, 1)
         
-        # Auto sync row
-        auto_sync_layout = QHBoxLayout()
-        self.auto_sync_check = QCheckBox(self.tr("auto_sync"))
-        self.auto_sync_check.setChecked(False)
-        self.auto_sync_check.stateChanged.connect(self.toggle_auto_sync)
-        auto_sync_layout.addWidget(self.auto_sync_check)
-        self.auto_sync_btn = QPushButton("🔄 " + self.tr("calculate_sync"))
+        # Calculate sync button
+        self.auto_sync_btn = QPushButton("🔄 Calculate Time Offset")
         self.auto_sync_btn.clicked.connect(self.calculate_auto_sync)
-        auto_sync_layout.addWidget(self.auto_sync_btn)
-        user_layout.addLayout(auto_sync_layout, 4, 0, 1, 2)
+        user_layout.addWidget(self.auto_sync_btn, 4, 0, 1, 2)
         
         self.ftp_label = QLabel(self.tr("ftp"))
         user_layout.addWidget(self.ftp_label, 5, 0)
@@ -517,14 +511,7 @@ class VeloMetricsGUI(QMainWindow):
             self.gpx_input.setText(file)
             self.save_settings()
     
-    def toggle_auto_sync(self):
-        """Auto sync checkbox değiştiğinde offset spinbox'ları aktif/pasif yap"""
-        is_auto = self.auto_sync_check.isChecked()
-        self.offset_min_spin.setEnabled(not is_auto)
-        self.offset_sec_spin.setEnabled(not is_auto)
-        
-        if is_auto:
-            self.calculate_auto_sync()
+
     
     def calculate_auto_sync(self):
         """Video ve GPX metadata'sından otomatik offset hesapla"""
@@ -536,25 +523,25 @@ class VeloMetricsGUI(QMainWindow):
             return
         
         if not os.path.exists(video_file):
-            self.status_label.setText(f"❌ Video bulunamadı: {video_file}")
+            self.status_label.setText("❌ " + self.tr("video_not_found", file=video_file))
             return
         
         if not os.path.exists(gpx_file):
-            self.status_label.setText(f"❌ GPX bulunamadı: {gpx_file}")
+            self.status_label.setText("❌ " + self.tr("gpx_not_found", file=gpx_file))
             return
         
         try:
             from time_sync import calculate_auto_offset
             from data_handler import parse_gpx
             
-            self.status_label.setText("🔄 Otomatik senkronizasyon hesaplanıyor...")
+            self.status_label.setText("🔄 " + self.tr("calculating_sync"))
             QApplication.processEvents()
             
             # GPX parse et
             print("[AUTO_SYNC] Parsing GPX...")
             gpx_points = parse_gpx(gpx_file)
             if not gpx_points:
-                self.status_label.setText("❌ GPX dosyası okunamadı")
+                self.status_label.setText("❌ " + self.tr("sync_error", error="GPX file could not be read"))
                 return
             
             # Otomatik offset hesapla
@@ -562,8 +549,7 @@ class VeloMetricsGUI(QMainWindow):
             auto_offset = calculate_auto_offset(video_file, gpx_points)
             
             if auto_offset is None:
-                self.status_label.setText("❌ Otomatik senkronizasyon başarısız - manuel offset kullan")
-                self.auto_sync_check.setChecked(False)
+                self.status_label.setText("❌ " + self.tr("sync_failed"))
                 return
             
             # Offset'i spinbox'lara yaz
@@ -575,18 +561,17 @@ class VeloMetricsGUI(QMainWindow):
             self.offset_sec_spin.setValue(offset_sec)
             
             if auto_offset > 0:
-                msg = f"✅ Video GPX'ten {abs(auto_offset)}s ({abs(auto_offset)/60:.1f}dk) sonra başladı"
+                msg = "✅ " + self.tr("sync_success_after", seconds=abs(auto_offset), minutes=abs(auto_offset)/60)
             elif auto_offset < 0:
-                msg = f"✅ Video GPX'ten {abs(auto_offset)}s ({abs(auto_offset)/60:.1f}dk) önce başladı"
+                msg = "✅ " + self.tr("sync_success_before", seconds=abs(auto_offset), minutes=abs(auto_offset)/60)
             else:
-                msg = "✅ Video ve GPX aynı anda başladı"
+                msg = "✅ " + self.tr("sync_success_same")
             
             self.status_label.setText(msg)
             
         except Exception as e:
             import traceback
-            self.status_label.setText(f"❌ Hata: {str(e)}")
-            self.auto_sync_check.setChecked(False)
+            self.status_label.setText("❌ " + self.tr("sync_error", error=str(e)))
             print(f"[AUTO_SYNC ERROR] {e}")
             print(traceback.format_exc())
     
@@ -830,6 +815,22 @@ class VeloMetricsGUI(QMainWindow):
                 self.output_btn.setText(self.tr('select'))
             
             # Update user settings labels
+            if hasattr(self, 'age_label') and self.age_label:
+                self.age_label.setText(self.tr('age'))
+            if hasattr(self, 'weight_label') and self.weight_label:
+                unit_system = self.units_combo.currentText()
+                if unit_system == 'Imperial':
+                    self.weight_label.setText(self.tr('weight_lb'))
+                else:
+                    self.weight_label.setText(self.tr('weight_kg'))
+            if hasattr(self, 'bike_label') and self.bike_label:
+                unit_system = self.units_combo.currentText()
+                if unit_system == 'Imperial':
+                    self.bike_label.setText(self.tr('bike_lb'))
+                else:
+                    self.bike_label.setText(self.tr('bike_kg'))
+            if hasattr(self, 'offset_label') and self.offset_label:
+                self.offset_label.setText(self.tr('time_offset'))
             if hasattr(self, 'ftp_label') and self.ftp_label:
                 self.ftp_label.setText(self.tr('ftp'))
             if hasattr(self, 'gender_label') and self.gender_label:
@@ -892,10 +893,6 @@ class VeloMetricsGUI(QMainWindow):
             return
         
         # Calculate time offset
-        if self.auto_sync_check.isChecked():
-            # Auto sync aktifse, önce hesapla
-            self.calculate_auto_sync()
-        
         time_offset = (self.offset_min_spin.value() * 60) + self.offset_sec_spin.value()
         
         # Calculate start and end times
